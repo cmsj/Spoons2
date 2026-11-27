@@ -1,284 +1,128 @@
-// Seal — ported from the v1 Seal Spoon (an Alfred-like launcher).
+// Seal — an Alfred-like keyword launcher built on hs.chooser, ported from the v1 Seal Spoon.
 //
-// v1 loaded plugins by name (apps, vpn, screencapture, calc, useractions,
-// pasteboard, filesearch) onto a shared toolbar-equipped chooser. v2's hs.chooser has no
-// toolbar API, so the toolbar's one feature (a "hide toolbar" button) is dropped — see the
-// migration report. Everything else is rebuilt on a single hs.chooser using a keyword-prefixed
-// query, matching v1's per-plugin keyword dispatch:
+// As in v1, this file is only the core: the chooser, plugin loading, and dispatch. Each unit of
+// functionality is a plugin in its own file, and only the plugins named in the `plugins` setting
+// are loaded (when start() is called). v2's hs.chooser has no toolbar API, so v1's toolbar (whose
+// only feature was a "hide toolbar" button) is gone.
 //
-//   <nothing>       -> apps (default fallback) or a live calculator result
-//   pb <text>       -> pasteboard history
-//   file <text>     -> Spotlight file search
-//   vpn             -> list/toggle VPN services
-//   cap             -> screenshot actions
-//   <useraction>    -> keyword configured via configure({ useractions })
+// Typed queries are dispatched by their first word (the keyword). With every bundled plugin loaded:
+//
+//   <nothing>       -> apps, plus a live calculator result (calc, apps — the only defaults)
+//   pb <text>       -> pasteboard history (pasteboard)
+//   file <text>     -> Spotlight file search (filesearch)
+//   vpn             -> list/connect VPN services (vpn)
+//   cap             -> screenshot actions (screencapture)
+//   <useraction>    -> keyword configured in the `userActions` setting (useractions)
+//
+// Settings — set them with hs.spoons.use()'s `config` option, or directly on the Spoon:
+//
+//   plugins            Names of the plugins to load, in priority order (see defaultPlugins)
+//   pluginSearchPaths  Directories searched, in order, for <name>.js. Defaults to
+//                      <config dir>/seal_plugins, then this Spoon's plugins directory, so you can
+//                      add your own plugins (or override a bundled one) without editing the Spoon.
+//   ...                Each plugin's own settings; see the top of each file in plugins/
+//
+// Changes to `plugins` or `pluginSearchPaths` take effect the next time start() is called (after
+// stop()). Plugins' own settings are read whenever they're used, so they take effect at once.
+//
+// Writing a plugin — a file whose module.exports is an object with any of:
+//
+//   defaults               {object} Default values for this plugin's settings. A setting is read
+//                          with ctx.setting(name), which prefers the value set on the Seal object.
+//                          Prefix setting names with the plugin's name: they share one namespace.
+//   start(ctx)             Called by Seal's start(). Begin any background work (watchers, caches).
+//   stop(ctx)              Called by Seal's stop(). Stop whatever start() started.
+//   query(kw, rest, ctx)   For a query whose first word is `kw` and remainder is `rest`: return an
+//                          array of rows if this plugin handles it, or null to pass. The first
+//                          plugin (in `plugins` order) to return rows wins.
+//   bare(query, ctx)       Rows to show when no plugin's query() handled the query. Every plugin's
+//                          bare rows are shown, in `plugins` order.
+//   select(row, ctx)       Required. Called with one of this plugin's rows when it's chosen.
+//
+// Rows are hs.chooser choices ({ text, subText?, valid?, ... }); any other fields are passed back
+// to select(). The `pluginId` field is reserved. `ctx` is { name, seal, setting(name), refresh() };
+// call refresh() to re-run the query once asynchronous results arrive.
+//
+// Plugins are loaded with require(), so a plugin's top level runs only once per config load and
+// its module-level state survives stop()/start(). Keep the top level free of side effects.
+
+// Only the plugins with no setup or background work are on by default. The others are opted into
+// by listing them, e.g. plugins: ["pasteboard", "filesearch", "vpn", "screencapture", "useractions",
+// "calc", "apps"] (keyword plugins first, so their keywords take priority over default rows).
+const defaultPlugins = ["calc", "apps"]
 
 let chooser = null
 let started = false
-
-let appCache = []           // [{ text, bundleID }]
-let pasteboardHistory = []  // [string, ...] most recent first
-var pasteboardHistorySize = 4000
-let pasteboardWatcherStarted = false
-
-let vpnServices = []        // [string]
-let vpnFetchInFlight = false
-
-let fileSearchQuery = null
-let fileSearchResults = []  // [{ text, path }]
-
-var userActions = {}
+let loaded = []  // [{ name, plugin, ctx }] in priority order
 
 // ---------------------------------------------------------------------------
-// Plugin: apps
+// Plugin loading
 // ---------------------------------------------------------------------------
 
-function refreshAppCache() {
-    const q = hs.spotlight.search(
-        "kMDItemContentType == 'com.apple.application-bundle'",
-        (event) => {
-            if (event !== "didFinish") return
-            appCache = q.results().map((item) => ({
-                text: item.valueForAttribute(hs.spotlight.attribute.displayName),
-                bundleID: item.valueForAttribute(hs.spotlight.attribute.bundleIdentifier),
-            })).filter((a) => a.text && a.bundleID)
-            q.stop()
-            console.log(`[Seal] cached ${appCache.length} apps`)
-        }
-    )
-    q.setScopes(hs.spotlight.scope.applications)
-}
-
-function appsQuery(text) {
-    const needle = text.toLowerCase()
-    return appCache
-        .filter((a) => !needle || a.text.toLowerCase().includes(needle))
-        .slice(0, 9)
-        .map((a) => ({ text: a.text, subText: a.bundleID, pluginId: "apps", bundleID: a.bundleID }))
-}
-
-function appsSelect(item) {
-    hs.application.launchOrFocus(item.bundleID)
-}
-
-// ---------------------------------------------------------------------------
-// Plugin: calc — small safe arithmetic evaluator (no eval on user input)
-// ---------------------------------------------------------------------------
-
-function evaluateExpression(text) {
-    if (!/^[\d\s+\-*/().]+$/.test(text) || !/\d/.test(text)) return null
-
-    let pos = 0
-    const peek = () => text[pos]
-    const isDigit = (c) => c >= "0" && c <= "9"
-
-    function parseNumber() {
-        let start = pos
-        while (pos < text.length && (isDigit(peek()) || peek() === ".")) pos++
-        if (pos === start) return null
-        return parseFloat(text.slice(start, pos))
+function findPlugin(name) {
+    for (const dir of seal.pluginSearchPaths) {
+        const resolved = hs.fs.pathToAbsolute(dir)  // expands ~; null if the directory is missing
+        if (resolved && hs.fs.isFile(`${resolved}/${name}.js`)) return `${resolved}/${name}.js`
     }
-
-    function parseFactor() {
-        while (peek() === " ") pos++
-        if (peek() === "(") {
-            pos++
-            const v = parseExpr()
-            while (peek() === " ") pos++
-            if (peek() !== ")") throw new Error("expected )")
-            pos++
-            return v
-        }
-        if (peek() === "-") { pos++; return -parseFactor() }
-        if (peek() === "+") { pos++; return parseFactor() }
-        const n = parseNumber()
-        if (n === null) throw new Error("expected number")
-        return n
-    }
-
-    function parseTerm() {
-        let v = parseFactor()
-        for (;;) {
-            while (peek() === " ") pos++
-            if (peek() === "*") { pos++; v *= parseFactor() }
-            else if (peek() === "/") { pos++; v /= parseFactor() }
-            else break
-        }
-        return v
-    }
-
-    function parseExpr() {
-        let v = parseTerm()
-        for (;;) {
-            while (peek() === " ") pos++
-            if (peek() === "+") { pos++; v += parseTerm() }
-            else if (peek() === "-") { pos++; v -= parseTerm() }
-            else break
-        }
-        return v
-    }
-
-    try {
-        const result = parseExpr()
-        while (peek() === " ") pos++
-        if (pos !== text.length) return null
-        return result
-    } catch {
-        return null
-    }
+    return null
 }
 
-function calcQuery(text) {
-    const result = evaluateExpression(text)
-    if (result === null) return []
-    return [{ text: String(result), subText: `${text} =`, pluginId: "calc", value: String(result) }]
-}
-
-function calcSelect(item) {
-    hs.pasteboard.writeString(item.value)
-}
-
-// ---------------------------------------------------------------------------
-// Plugin: useractions — keyword -> URL template with ${query} substitution
-// ---------------------------------------------------------------------------
-
-function userActionsQuery(keyword, text) {
-    const entry = Object.entries(userActions).find(([, v]) => v.keyword === keyword)
-    if (!entry) return []
-    const [name, action] = entry
-    const url = action.url.replace("${query}", encodeURIComponent(text))
-    return [{ text: `${name}: ${text}`, subText: url, pluginId: "useraction", url, valid: text.length > 0 }]
-}
-
-function userActionsSelect(item) {
-    hs.urlevent.openURL(item.url)
-}
-
-// ---------------------------------------------------------------------------
-// Plugin: pasteboard history
-// ---------------------------------------------------------------------------
-
-function startPasteboardWatcher() {
-    if (pasteboardWatcherStarted) return
-    pasteboardWatcherStarted = true
-    hs.pasteboard.on('change', () => {
-        const value = hs.pasteboard.readString()
-        if (!value) return
-        pasteboardHistory = pasteboardHistory.filter((v) => v !== value)
-        pasteboardHistory.unshift(value)
-        if (pasteboardHistory.length > pasteboardHistorySize) {
-            pasteboardHistory.length = pasteboardHistorySize
-        }
-    })
-}
-
-function pasteboardQuery(text) {
-    const needle = text.toLowerCase()
-    return pasteboardHistory
-        .filter((v) => !needle || v.toLowerCase().includes(needle))
-        .slice(0, 20)
-        .map((v) => ({
-            text: v.length > 80 ? v.slice(0, 80) + "…" : v,
-            pluginId: "pasteboard",
-            value: v,
-        }))
-}
-
-function pasteboardSelect(item) {
-    hs.pasteboard.writeString(item.value)
-}
-
-// ---------------------------------------------------------------------------
-// Plugin: filesearch — live Spotlight query, debounced from onQueryChange
-// ---------------------------------------------------------------------------
-
-function runFileSearch(text) {
-    if (fileSearchQuery) { fileSearchQuery.stop(); fileSearchQuery = null }
-    if (!text) { fileSearchResults = []; return }
-
-    const escaped = text.replace(/"/g, '\\"')
-    fileSearchQuery = hs.spotlight.search(
-        `kMDItemFSName CONTAINS[c] "${escaped}"`,
-        (event) => {
-            if (event !== "didFinish") return
-            fileSearchResults = fileSearchQuery.results().slice(0, 200).map((item) => ({
-                text: item.valueForAttribute(hs.spotlight.attribute.fsName),
-                subText: item.valueForAttribute(hs.spotlight.attribute.path),
-                path: item.valueForAttribute(hs.spotlight.attribute.path),
-            }))
-            fileSearchQuery.stop()
+function makeContext(name, plugin) {
+    return {
+        name,
+        seal,
+        setting(key) {
+            const value = seal[key]
+            return value === undefined ? plugin.defaults?.[key] : value
+        },
+        refresh() {
             if (chooser) chooser.refreshChoices()
+        },
+    }
+}
+
+function loadPlugins() {
+    loaded = []
+    for (const name of seal.plugins) {
+        const path = findPlugin(name)
+        if (!path) {
+            console.error(`[Seal] couldn't find plugin '${name}' in ${seal.pluginSearchPaths.join(", ")}`)
+            continue
         }
-    )
-    fileSearchQuery.setScopes(hs.spotlight.scope.home)
-}
-
-function fileSearchQueryRows(text) {
-    return fileSearchResults
-        .slice(0, 9)
-        .map((f) => ({ text: f.text, subText: f.subText, pluginId: "filesearch", path: f.path }))
-}
-
-function fileSearchSelect(item) {
-    hs.task.create("/usr/bin/open", [item.path]).start()
-}
-
-// ---------------------------------------------------------------------------
-// Plugin: screencapture
-// ---------------------------------------------------------------------------
-
-function screencaptureQuery() {
-    return [
-        { text: "Screenshot: selection to clipboard", pluginId: "screencapture", args: ["-i", "-c"] },
-        { text: "Screenshot: full screen to clipboard", pluginId: "screencapture", args: ["-c"] },
-    ]
-}
-
-function screencaptureSelect(item) {
-    hs.task.create("/usr/sbin/screencapture", item.args).start()
-}
-
-// ---------------------------------------------------------------------------
-// Plugin: vpn — cached from `scutil --nc list`, refreshed on demand
-// ---------------------------------------------------------------------------
-
-function refreshVpnServices() {
-    if (vpnFetchInFlight) return
-    vpnFetchInFlight = true
-    let output = ""
-    hs.task.create("/usr/sbin/scutil", ["--nc", "list"], () => {
-        vpnFetchInFlight = false
-        const names = []
-        for (const line of output.split("\n")) {
-            const match = line.match(/"([^"]+)"/)
-            if (match) names.push(match[1])
+        try {
+            const plugin = require(path)
+            if (typeof plugin?.select !== "function") {
+                console.error(`[Seal] plugin '${name}' (${path}) has no select() function`)
+                continue
+            }
+            loaded.push({ name, plugin, ctx: makeContext(name, plugin) })
+        } catch (err) {
+            console.error(`[Seal] couldn't load plugin '${name}' (${path}): ${err.message}`)
         }
-        vpnServices = names
-        if (chooser) chooser.refreshChoices()
-    }, null, (_stream, data) => { output += data }).start()
+    }
+    seal.loadedPlugins = Object.fromEntries(loaded.map(({ name, plugin }) => [name, plugin]))
+    console.log(`[Seal] loaded plugins: ${loaded.map((p) => p.name).join(", ")}`)
 }
 
-function vpnQuery() {
-    if (vpnServices.length === 0) refreshVpnServices()
-    return vpnServices.map((name) => ({ text: `Connect: ${name}`, pluginId: "vpn", action: "start", name }))
-}
-
-function vpnSelect(item) {
-    hs.task.create("/usr/sbin/scutil", ["--nc", item.action, item.name]).start()
+// Calls a plugin hook, logging (rather than propagating) anything it throws, so one broken plugin
+// can't take the rest of Seal down with it.
+function callPlugin(entry, hook, ...args) {
+    const fn = entry.plugin[hook]
+    if (typeof fn !== "function") return undefined
+    try {
+        return fn.call(entry.plugin, ...args, entry.ctx)
+    } catch (err) {
+        console.error(`[Seal] plugin '${entry.name}' ${hook}() failed: ${err.message}`)
+        return undefined
+    }
 }
 
 // ---------------------------------------------------------------------------
-// Plugin registry + dispatch
+// Dispatch
 // ---------------------------------------------------------------------------
 
-const plugins = {
-    apps: { select: appsSelect },
-    calc: { select: calcSelect },
-    useraction: { select: userActionsSelect },
-    pasteboard: { select: pasteboardSelect },
-    filesearch: { select: fileSearchSelect },
-    screencapture: { select: screencaptureSelect },
-    vpn: { select: vpnSelect },
+function tagRows(rows, name) {
+    return rows.map((row) => ({ ...row, pluginId: name }))
 }
 
 function computeRows(query) {
@@ -287,22 +131,23 @@ function computeRows(query) {
     const keyword = spaceIndex === -1 ? trimmed : trimmed.slice(0, spaceIndex)
     const rest = spaceIndex === -1 ? "" : trimmed.slice(spaceIndex + 1)
 
-    if (keyword === "pb") return pasteboardQuery(rest)
-    if (keyword === "file") { runFileSearch(rest); return fileSearchQueryRows(rest) }
-    if (keyword === "vpn" && rest === "") return vpnQuery()
-    if (keyword === "cap" && rest === "") return screencaptureQuery()
+    for (const entry of loaded) {
+        const rows = callPlugin(entry, "query", keyword, rest)
+        if (Array.isArray(rows)) return tagRows(rows, entry.name)
+    }
 
-    const userActionRows = userActionsQuery(keyword, rest)
-    if (userActionRows.length > 0) return userActionRows
-
-    // Default: calculator result (if it parses) plus app search
-    return [...calcQuery(trimmed), ...appsQuery(trimmed)]
+    const rows = []
+    for (const entry of loaded) {
+        const bare = callPlugin(entry, "bare", trimmed)
+        if (Array.isArray(bare)) rows.push(...tagRows(bare, entry.name))
+    }
+    return rows
 }
 
 function onSelect(item) {
     if (!item) return
-    const plugin = plugins[item.pluginId]
-    if (plugin) plugin.select(item)
+    const entry = loaded.find((p) => p.name === item.pluginId)
+    if (entry) callPlugin(entry, "select", item)
 }
 
 // ---------------------------------------------------------------------------
@@ -321,13 +166,12 @@ function ensureChooser() {
 }
 
 function show() {
-    ensureChooser()
-//    chooser.query = ""
+    if (!started) start()
     chooser.show()
 }
 
 function toggle(prefix) {
-    ensureChooser()
+    if (!started) start()
     if (chooser.isVisible) {
         chooser.hide()
         return
@@ -337,25 +181,33 @@ function toggle(prefix) {
 }
 
 function start() {
-    if (started) return module.exports
+    if (started) return seal
     started = true
     ensureChooser()
-    refreshAppCache()
-    startPasteboardWatcher()
+    loadPlugins()
+    for (const entry of loaded) callPlugin(entry, "start")
     console.log("[Seal] started")
-    return module.exports
+    return seal
 }
 
 function stop() {
-    if (!started) return module.exports
+    if (!started) return seal
     started = false
-    if (chooser) { chooser.hide() }
+    if (chooser) chooser.hide()
+    for (const entry of loaded) callPlugin(entry, "stop")
     console.log("[Seal] stopped")
-    return module.exports
+    return seal
 }
 
-module.exports = {
+const seal = module.exports = {
     start, stop, show, toggle,
+
+    // Settings
+    plugins: [...defaultPlugins],
+    pluginSearchPaths: [`${hs.appinfo.configDir}/seal_plugins`, `${__dirname}/plugins`],
+
+    // Filled in by start(): the loaded plugins' modules, keyed by name
+    loadedPlugins: {},
 
     // Actions for bindHotkeys(), which hs.spoons.load() provides. As in v1, toggle hides Seal if
     // it's already showing.
