@@ -32,9 +32,15 @@
 //                          Prefix setting names with the plugin's name: they share one namespace.
 //   start(ctx)             Called by Seal's start(). Begin any background work (watchers, caches).
 //   stop(ctx)              Called by Seal's stop(). Stop whatever start() started.
+//   queryChanged(kw, rest, ctx)
+//                          Called on every plugin when the user edits the query, and when Seal is
+//                          shown. Start any asynchronous work (searches, fetches) here, and call
+//                          ctx.refresh() when its results arrive.
 //   query(kw, rest, ctx)   For a query whose first word is `kw` and remainder is `rest`: return an
 //                          array of rows if this plugin handles it, or null to pass. The first
-//                          plugin (in `plugins` order) to return rows wins.
+//                          plugin (in `plugins` order) to return rows wins. This runs on every
+//                          keystroke and every ctx.refresh(), so it must only read state, never
+//                          start work: work started here would refresh, re-run it, and loop.
 //   bare(query, ctx)       Rows to show when no plugin's query() handled the query. Every plugin's
 //                          bare rows are shown, in `plugins` order.
 //   select(row, ctx)       Required. Called with one of this plugin's rows when it's chosen.
@@ -125,11 +131,21 @@ function tagRows(rows, name) {
     return rows.map((row) => ({ ...row, pluginId: name }))
 }
 
-function computeRows(query) {
+function parseQuery(query) {
     const trimmed = query.trim()
     const spaceIndex = trimmed.indexOf(" ")
     const keyword = spaceIndex === -1 ? trimmed : trimmed.slice(0, spaceIndex)
     const rest = spaceIndex === -1 ? "" : trimmed.slice(spaceIndex + 1)
+    return { trimmed, keyword, rest }
+}
+
+function notifyQueryChanged(query) {
+    const { keyword, rest } = parseQuery(query)
+    for (const entry of loaded) callPlugin(entry, "queryChanged", keyword, rest)
+}
+
+function computeRows(query) {
+    const { trimmed, keyword, rest } = parseQuery(query)
 
     for (const entry of loaded) {
         const rows = callPlugin(entry, "query", keyword, rest)
@@ -160,13 +176,13 @@ function ensureChooser() {
     chooser.placeholder = "Seal"
     chooser.setChoices((query) => computeRows(query))
     chooser.onSelect = onSelect
-    chooser.onQueryChange = () => {
-        hs.timer.doAfter(0.05, () => { if (chooser) chooser.refreshChoices() })
-    }
+    // The chooser re-runs computeRows() itself on every keystroke; this is only for side effects
+    chooser.onQueryChange = (query) => notifyQueryChanged(query)
 }
 
 function show() {
     if (!started) start()
+    notifyQueryChanged(chooser.query)
     chooser.show()
 }
 
@@ -176,7 +192,8 @@ function toggle(prefix) {
         chooser.hide()
         return
     }
-    chooser.query = prefix ? `${prefix} ` : ""
+    chooser.query = prefix ? `${prefix} ` : ""  // setting query doesn't fire onQueryChange
+    notifyQueryChanged(chooser.query)
     chooser.show()
 }
 

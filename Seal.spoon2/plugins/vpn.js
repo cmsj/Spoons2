@@ -5,6 +5,7 @@
 
 let services = []  // [string]
 let fetchInFlight = false
+let wasShowing = false  // whether the last query was for this plugin
 
 function refreshServices(ctx) {
     if (fetchInFlight) return
@@ -27,9 +28,15 @@ module.exports = {
         vpnKeyword: "vpn",
     },
 
+    // Re-fetch each time the VPN list comes up, rather than on every keystroke or refresh
+    queryChanged(keyword, text, ctx) {
+        const showing = keyword === ctx.setting("vpnKeyword") && text === ""
+        if (showing && !wasShowing) refreshServices(ctx)
+        wasShowing = showing
+    },
+
     query(keyword, text, ctx) {
         if (keyword !== ctx.setting("vpnKeyword") || text !== "") return null
-        if (services.length === 0) refreshServices(ctx)
         return services.map((name) => ({ text: `Connect: ${name}`, action: "start", name }))
     },
 

@@ -4,27 +4,36 @@
 //   fileSearchKeyword: keyword that starts a search (default "file")
 
 let searchQuery = null
-let results = []  // [{ text, subText, path }]
+let searchText = null  // the text results (or the search in flight) are for
+let results = []       // [{ text, subText, path }]
+
+function stopSearch() {
+    if (searchQuery) { searchQuery.stop(); searchQuery = null }
+}
 
 function runSearch(text, ctx) {
-    if (searchQuery) { searchQuery.stop(); searchQuery = null }
-    if (!text) { results = []; return }
+    if (text === searchText) return
+    stopSearch()
+    searchText = text
+    results = []
+    if (!text) return
 
     const escaped = text.replace(/"/g, '\\"')
-    searchQuery = hs.spotlight.search(
+    const q = hs.spotlight.search(
         `kMDItemFSName CONTAINS[c] "${escaped}"`,
         (event) => {
-            if (event !== "didFinish") return
-            results = searchQuery.results().slice(0, 200).map((item) => ({
+            if (event !== "didFinish" || q !== searchQuery) return  // ignore superseded searches
+            results = q.results().slice(0, 200).map((item) => ({
                 text: item.valueForAttribute(hs.spotlight.attribute.fsName),
                 subText: item.valueForAttribute(hs.spotlight.attribute.path),
                 path: item.valueForAttribute(hs.spotlight.attribute.path),
             }))
-            searchQuery.stop()
+            stopSearch()
             ctx.refresh()
         }
     )
-    searchQuery.setScopes(hs.spotlight.scope.home)
+    q.setScopes(hs.spotlight.scope.home)
+    searchQuery = q
 }
 
 module.exports = {
@@ -33,12 +42,16 @@ module.exports = {
     },
 
     stop() {
-        if (searchQuery) { searchQuery.stop(); searchQuery = null }
+        stopSearch()
+        searchText = null
+    },
+
+    queryChanged(keyword, text, ctx) {
+        if (keyword === ctx.setting("fileSearchKeyword")) runSearch(text, ctx)
     },
 
     query(keyword, text, ctx) {
         if (keyword !== ctx.setting("fileSearchKeyword")) return null
-        runSearch(text, ctx)
         return results
             .slice(0, 9)
             .map((f) => ({ text: f.text, subText: f.subText, path: f.path }))
