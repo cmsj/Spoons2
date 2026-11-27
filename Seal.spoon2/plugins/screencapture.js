@@ -1,15 +1,15 @@
 // Seal plugin: screencapture — take a screenshot to the clipboard.
 //
-// Settings (on the Seal object):
-//   screencaptureKeyword: keyword that lists the screenshot actions (default "cap")
+// Settings:
+//   screencapture_keyword: keyword that lists the screenshot actions (default "cap")
 
 module.exports = {
     defaults: {
-        screencaptureKeyword: "cap",
+        keyword: "cap",
     },
 
     query(keyword, text, ctx) {
-        if (keyword !== ctx.setting("screencaptureKeyword") || text !== "") return null
+        if (keyword !== ctx.settings.keyword || text !== "") return null
         return [
             { text: "Screenshot: selection to clipboard", args: ["-i", "-c"] },
             { text: "Screenshot: full screen to clipboard", args: ["-c"] },

@@ -1,8 +1,8 @@
 // Seal plugin: pasteboard — searchable clipboard history. Selecting an entry copies it again.
 //
-// Settings (on the Seal object):
-//   pasteboardKeyword:     keyword that opens the history (default "pb")
-//   pasteboardHistorySize: how many entries to keep (default 4000)
+// Settings:
+//   pasteboard_keyword:     keyword that opens the history (default "pb")
+//   pasteboard_historySize: how many entries to keep (default 4000)
 
 let history = []  // [string, ...] most recent first
 let ctx = null
@@ -12,14 +12,14 @@ function onChange() {
     if (!value) return
     history = history.filter((v) => v !== value)
     history.unshift(value)
-    const size = ctx.setting("pasteboardHistorySize")
+    const size = ctx.settings.historySize
     if (history.length > size) history.length = size
 }
 
 module.exports = {
     defaults: {
-        pasteboardKeyword: "pb",
-        pasteboardHistorySize: 4000,
+        keyword: "pb",
+        historySize: 4000,
     },
 
     start(context) {
@@ -32,7 +32,7 @@ module.exports = {
     },
 
     query(keyword, text, ctx) {
-        if (keyword !== ctx.setting("pasteboardKeyword")) return null
+        if (keyword !== ctx.settings.keyword) return null
         const needle = text.toLowerCase()
         return history
             .filter((v) => !needle || v.toLowerCase().includes(needle))

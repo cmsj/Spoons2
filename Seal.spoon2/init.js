@@ -12,7 +12,7 @@
 //   file <text>     -> Spotlight file search (filesearch)
 //   vpn             -> list/connect VPN services (vpn)
 //   cap             -> screenshot actions (screencapture)
-//   <useraction>    -> keyword configured in the `userActions` setting (useractions)
+//   <useraction>    -> keyword configured in the `useractions_actions` setting (useractions)
 //
 // Settings — set them with hs.spoons.use()'s `config` option, or directly on the Spoon:
 //
@@ -20,16 +20,18 @@
 //   pluginSearchPaths  Directories searched, in order, for <name>.js. Defaults to
 //                      <config dir>/seal_plugins, then this Spoon's plugins directory, so you can
 //                      add your own plugins (or override a bundled one) without editing the Spoon.
-//   ...                Each plugin's own settings; see the top of each file in plugins/
+//   <plugin>_<name>    A setting for one plugin: every setting whose key starts with the plugin's
+//                      name and an underscore is passed to that plugin, without the prefix (so
+//                      `pasteboard_historySize` reaches the pasteboard plugin as `historySize`).
+//                      See the top of each file in plugins/ for the settings it takes.
 //
-// Changes to `plugins` or `pluginSearchPaths` take effect the next time start() is called (after
-// stop()). Plugins' own settings are read whenever they're used, so they take effect at once.
+// Settings are read when start() loads the plugins, so changes made later take effect the next
+// time start() is called (after stop()).
 //
 // Writing a plugin — a file whose module.exports is an object with any of:
 //
-//   defaults               {object} Default values for this plugin's settings. A setting is read
-//                          with ctx.setting(name), which prefers the value set on the Seal object.
-//                          Prefix setting names with the plugin's name: they share one namespace.
+//   defaults               {object} Default values for this plugin's settings, keyed without the
+//                          `<plugin>_` prefix. ctx.settings is these, overridden by the user's.
 //   start(ctx)             Called by Seal's start(). Begin any background work (watchers, caches).
 //   stop(ctx)              Called by Seal's stop(). Stop whatever start() started.
 //   queryChanged(kw, rest, ctx)
@@ -46,7 +48,7 @@
 //   select(row, ctx)       Required. Called with one of this plugin's rows when it's chosen.
 //
 // Rows are hs.chooser choices ({ text, subText?, valid?, ... }); any other fields are passed back
-// to select(). The `pluginId` field is reserved. `ctx` is { name, seal, setting(name), refresh() };
+// to select(). The `pluginId` field is reserved. `ctx` is { name, seal, settings, refresh() };
 // call refresh() to re-run the query once asynchronous results arrive.
 //
 // Plugins are loaded with require(), so a plugin's top level runs only once per config load and
@@ -73,14 +75,23 @@ function findPlugin(name) {
     return null
 }
 
+// The plugin's defaults, overridden by each of Seal's own properties named `<plugin>_<setting>`
+function pluginSettings(name, plugin) {
+    const prefix = `${name}_`
+    const settings = { ...plugin.defaults }
+    for (const [key, value] of Object.entries(seal)) {
+        if (key.startsWith(prefix) && key.length > prefix.length && value !== undefined) {
+            settings[key.slice(prefix.length)] = value
+        }
+    }
+    return settings
+}
+
 function makeContext(name, plugin) {
     return {
         name,
         seal,
-        setting(key) {
-            const value = seal[key]
-            return value === undefined ? plugin.defaults?.[key] : value
-        },
+        settings: pluginSettings(name, plugin),
         refresh() {
             if (chooser) chooser.refreshChoices()
         },

@@ -1,7 +1,7 @@
 // Seal plugin: filesearch — live Spotlight filename search under your home directory.
 //
-// Settings (on the Seal object):
-//   fileSearchKeyword: keyword that starts a search (default "file")
+// Settings:
+//   filesearch_keyword: keyword that starts a search (default "file")
 
 let searchQuery = null
 let searchText = null  // the text results (or the search in flight) are for
@@ -38,7 +38,7 @@ function runSearch(text, ctx) {
 
 module.exports = {
     defaults: {
-        fileSearchKeyword: "file",
+        keyword: "file",
     },
 
     stop() {
@@ -47,11 +47,11 @@ module.exports = {
     },
 
     queryChanged(keyword, text, ctx) {
-        if (keyword === ctx.setting("fileSearchKeyword")) runSearch(text, ctx)
+        if (keyword === ctx.settings.keyword) runSearch(text, ctx)
     },
 
     query(keyword, text, ctx) {
-        if (keyword !== ctx.setting("fileSearchKeyword")) return null
+        if (keyword !== ctx.settings.keyword) return null
         return results
             .slice(0, 9)
             .map((f) => ({ text: f.text, subText: f.subText, path: f.path }))

@@ -1,7 +1,7 @@
 // Seal plugin: vpn — connect a VPN service, as listed by `scutil --nc list` (fetched on demand).
 //
-// Settings (on the Seal object):
-//   vpnKeyword: keyword that lists the VPN services (default "vpn")
+// Settings:
+//   vpn_keyword: keyword that lists the VPN services (default "vpn")
 
 let services = []  // [string]
 let fetchInFlight = false
@@ -25,18 +25,18 @@ function refreshServices(ctx) {
 
 module.exports = {
     defaults: {
-        vpnKeyword: "vpn",
+        keyword: "vpn",
     },
 
     // Re-fetch each time the VPN list comes up, rather than on every keystroke or refresh
     queryChanged(keyword, text, ctx) {
-        const showing = keyword === ctx.setting("vpnKeyword") && text === ""
+        const showing = keyword === ctx.settings.keyword && text === ""
         if (showing && !wasShowing) refreshServices(ctx)
         wasShowing = showing
     },
 
     query(keyword, text, ctx) {
-        if (keyword !== ctx.setting("vpnKeyword") || text !== "") return null
+        if (keyword !== ctx.settings.keyword || text !== "") return null
         return services.map((name) => ({ text: `Connect: ${name}`, action: "start", name }))
     },
 
