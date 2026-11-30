@@ -79,8 +79,9 @@ obj.start = function() {
     filter = hs.windowfilter.create().setOverrideRule({ visible: true, currentSpace: true, fullscreen: false })
     canvas = hs.canvas.create({ x: 0, y: 0, w: 1, h: 1 })
         .level("floating")
-        .behavior("canJoinAllSpaces")
-        .behavior("transient")
+        // behavior() replaces the whole collection behavior, so set the flags together.
+        .behaviorList(["canJoinAllSpaces", "transient"])
+        .clickActivating(false)
         .ignoreMouseEvents(true)
 
     for (const event of EVENTS) filter.on(event, listener)

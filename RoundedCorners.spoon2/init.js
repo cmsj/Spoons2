@@ -28,17 +28,21 @@ function makeCorner(boxX, boxY, center) {
         .appendElements([
             { action: "build", type: "rectangle" },
             { action: "clip", type: "circle", center, radius: RADIUS, reversePath: true },
-            { action: "fill", type: "rectangle", frame: { x: 0, y: 0, w: RADIUS, h: RADIUS }, fillColor: { red: 1, green: 1, blue: 1, alpha: 1 } },
+            { action: "fill", type: "rectangle", frame: { x: 0, y: 0, w: RADIUS, h: RADIUS }, fillColor: { red: 0, green: 0, blue: 0, alpha: 1 } },
             { type: "resetClip" },
         ])
         // hs.canvas.windowLevels exposes raw numeric levels (not opaque names), so this
         // can sit one level above the screen saver exactly like v1 did.
         .levelValue(hs.canvas.windowLevels.screenSaver + 1)
-        .behavior("canJoinAllSpaces")
-        .behavior("stationary")
-        // A capability the earlier hs.ui-based port didn't have: full click pass-through,
-        // so these purely decorative overlays never intercept clicks meant for whatever
-        // is underneath them.
+        // behavior() replaces the whole collection behavior, so the flags must be set
+        // together. canJoinAllSpaces + fullScreenAuxiliary keeps the corners on every
+        // Space of every display, including over fullscreen apps.
+        .behaviorList(["canJoinAllSpaces", "fullScreenAuxiliary", "stationary", "ignoresCycle"])
+        // Not click-activating: clicks never bring Hammerspoon forward, and (with a Dock
+        // icon showing) it's what lets the canvas appear over fullscreen apps at all.
+        .clickActivating(false)
+        // Full click pass-through, so these purely decorative overlays never intercept
+        // clicks meant for whatever is underneath them.
         .ignoreMouseEvents(true)
         .show()
 }
