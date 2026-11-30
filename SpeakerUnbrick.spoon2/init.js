@@ -11,6 +11,8 @@
 //                 device whose name it matches, for devices whose names vary slightly.
 //   sampleRate  - the sample rate, in Hz, the device should end up at (e.g. 48000)
 //   settleTime  - seconds to stay at the other rate before switching back (default 3)
+//   confirmTime - seconds to wait for the device to report the restored rate before treating
+//                 the switch back as failed (default 10)
 //
 // Usage:
 //   hs.spoons.use("SpeakerUnbrick", {
@@ -27,13 +29,18 @@ const obj = {
     sampleRate: null,
     /// Seconds to stay at the other sample rate before switching back
     settleTime: 3,
+    /// Seconds to wait for the device to report the restored rate before reporting a failure
+    confirmTime: 10,
 }
 
 const LOG = "[SpeakerUnbrick]"
 
 let started = false
+const CONFIRM_INTERVAL = 0.25   // seconds between checks while waiting for a rate to take effect
+
 let settleTimer = null     // pending switch back to obj.sampleRate, if a bounce is in progress
 let bouncedDevice = null   // the device that timer will switch back
+let confirmTimer = null    // polls the device until it reports obj.sampleRate after a restore
 
 function nameMatches(name) {
     const want = obj.deviceName
@@ -59,17 +66,30 @@ function alternateRate(device, target) {
 
 function cancelPending() {
     if (settleTimer) { settleTimer.stop(); settleTimer = null }
+    if (confirmTimer) { confirmTimer.stop(); confirmTimer = null }
     bouncedDevice = null
 }
 
+// Switches the device back to obj.sampleRate. The device applies the change asynchronously, so
+// reading the rate straight back can still show the old one; poll until it reports the new rate,
+// and only complain if it hasn't by the time confirmTime runs out.
 function restore(device) {
     device.sampleRate = obj.sampleRate
-    const now = Number(device.sampleRate)
-    if (now === obj.sampleRate) {
-        console.log(`${LOG} "${device.name}" restored to ${obj.sampleRate} Hz`)
-    } else {
-        console.error(`${LOG} "${device.name}" is at ${now} Hz after asking for ${obj.sampleRate} Hz`)
+    const asked = Date.now()
+    const check = () => {
+        const now = Number(device.sampleRate)
+        const waited = (Date.now() - asked) / 1000
+        if (now === obj.sampleRate) {
+            console.log(`${LOG} "${device.name}" restored to ${obj.sampleRate} Hz`)
+        } else if (waited >= obj.confirmTime) {
+            console.error(`${LOG} "${device.name}" is still at ${now} Hz ${obj.confirmTime}s after asking for ${obj.sampleRate} Hz`)
+        } else {
+            return false
+        }
+        if (confirmTimer) { confirmTimer.stop(); confirmTimer = null }
+        return true
     }
+    if (!check()) confirmTimer = hs.timer.doEvery(CONFIRM_INTERVAL, check)
 }
 
 /// Bounces the device's sample rate now: switches to another supported rate, waits settleTime
@@ -81,7 +101,7 @@ function unbrick() {
     }
 
     // A bounce already in progress will finish the job; let it.
-    if (settleTimer) return obj
+    if (settleTimer || confirmTimer) return obj
 
     const device = findDevice()
     if (!device) {
@@ -128,12 +148,10 @@ obj.start = function () {
 obj.stop = function () {
     if (!started) return obj
     hs.power.off("screensDidUnlock", onUnlock)
-    // Don't leave the device stranded at the other rate
-    if (settleTimer) {
-        const d = bouncedDevice
-        cancelPending()
-        restore(d)
-    }
+    // Don't leave the device stranded at the other rate (no need to wait and confirm it, though)
+    const d = settleTimer ? bouncedDevice : null
+    cancelPending()
+    if (d) d.sampleRate = obj.sampleRate
     started = false
     console.log(`${LOG} stopped`)
     return obj
