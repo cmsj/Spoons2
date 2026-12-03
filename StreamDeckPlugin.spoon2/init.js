@@ -29,6 +29,11 @@
 //
 // Settings (set them directly, or with hs.spoons.use()'s config option, before start()):
 //   debug         Log every message to and from the plugin to the Console, at Debug level. Default: false
+//   ringColor     The colour of a key's ring (see setRing()) when it doesn't give its own, in any form
+//                 hs.canvas takes: a hex string ("#rrggbb" or "#rrggbbaa"), an HSColor, or an object
+//                 such as { red, green, blue, alpha } (not a CSS colour name). Default: "#34c759" (green)
+//   ringWidth     The width of a key's ring, in pixels of the 144x144 key, when it doesn't give its
+//                 own. Default: 10
 //
 // Methods:
 //   start(), stop()   Start and stop listening for the plugin.
@@ -49,6 +54,12 @@
 //                     path of an image file. Keys are 144x144 pixels; larger HSImages are scaled down.
 //                     null puts back the image chosen in the Elgato app.
 //   setTitle(title)   The title drawn over the image. null puts back the title from the Elgato app.
+//   setRing(ring)     Keys only: draw a ring round the edge of the key, on top of its image, e.g. to
+//                     show that something is on. true uses ringColor and ringWidth; a colour (as for
+//                     ringColor) or { color, width } overrides them. null or false removes it.
+//                     The ring is composited onto whatever setImage() was given, so an image whose
+//                     edges matter should leave a margin for it. Without an image, the ring is drawn
+//                     on a blank key, replacing the image chosen in the Elgato app.
 //   setState(state)   Keys only: 0 or 1. The Elgato app lets users choose an image for each state.
 //   setFeedback(obj)  Dials only: values for the items of the touch strip's layout, merged into
 //                     what's already shown. The default layout ($B1) has `title`, `icon`, `value`
@@ -119,6 +130,8 @@ const handlers = new Map()   // event -> [fn]
 
 const deck = module.exports = {
     debug: false,
+    ringColor: "#34c759",
+    ringWidth: 10,
 
     start, stop,
     key: control, dial: control, control,
@@ -193,13 +206,26 @@ class Control {
     setLayout(layout) { return this.set({ layout }) }
     setTriggerDescription(description) { return this.set({ triggerDescription: description }) }
 
+    setRing(ring) {
+        if (ring == null || ring === false) {
+            ring = null
+        } else if (ring === true) {
+            ring = {}
+        } else if (typeof ring === "object" && ("color" in ring || "width" in ring)) {
+            ring = { color: ring.color, width: ring.width }
+        } else {
+            ring = { color: ring }    // a hex string, HSColor or colour object
+        }
+        return this.set({ ring })
+    }
+
     setFeedback(feedback) {
         if (feedback == null) {
             delete this.visual.feedback
         } else {
             this.visual.feedback = Object.assign({}, this.visual.feedback, feedback)
         }
-        sendUpdate(this.target, { feedback })
+        sendUpdate(this, { feedback })
         return this
     }
 
@@ -208,7 +234,7 @@ class Control {
             if (value == null) delete this.visual[field]
             else this.visual[field] = value
         }
-        sendUpdate(this.target, fields)
+        sendUpdate(this, fields)
         return this
     }
 
@@ -269,17 +295,99 @@ function encodeImage(value, deleteFiles, maxSize) {
     return path
 }
 
-// Turns a control's fields into an update message's fields
-function encodeVisual(fields) {
+// UTF-8 bytes of a string (this runtime has no TextEncoder)
+function utf8Bytes(text) {
+    const escaped = encodeURIComponent(text)
+    const bytes = []
+    for (let i = 0; i < escaped.length; i++) {
+        if (escaped[i] === "%") {
+            bytes.push(parseInt(escaped.substr(i + 1, 2), 16))
+            i += 2
+        } else {
+            bytes.push(escaped.charCodeAt(i))
+        }
+    }
+    return new Uint8Array(bytes)
+}
+
+// Bytes of base64 text (this runtime has no atob)
+function base64Bytes(text) {
+    const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    const clean = text.replace(/[^A-Za-z0-9+/]/g, "")
+    const bytes = new Uint8Array(Math.floor(clean.length * 3 / 4))
+    let length = 0, buffer = 0, bits = 0
+    for (const ch of clean) {
+        buffer = ((buffer << 6) | ALPHABET.indexOf(ch)) & 0xffffff
+        bits += 6
+        if (bits >= 8) {
+            bits -= 8
+            bytes[length++] = (buffer >> bits) & 0xff
+        }
+    }
+    return bytes.subarray(0, length)
+}
+
+// Loads any image setImage() accepts as an HSImage, or returns null if it can't be read
+function toHSImage(value) {
+    if (isHSImage(value)) return value
+    if (typeof value !== "string") return null
+    const text = value.trimStart()
+    if (text.startsWith("<svg") || text.startsWith("<?xml")) return HSImage.fromUint8Array(utf8Bytes(text))
+    if (text.startsWith("data:")) {
+        const comma = text.indexOf(",")
+        if (comma < 0) return null
+        const header = text.slice(0, comma)
+        const payload = text.slice(comma + 1)
+        return HSImage.fromUint8Array(/;base64$/i.test(header) ? base64Bytes(payload) : utf8Bytes(decodeURIComponent(payload)))
+    }
+    const path = text === "~" || text.startsWith("~/") ? hs.fs.homeDirectory().replace(/\/$/, "") + text.slice(1) : text
+    return HSImage.fromPath(path)
+}
+
+// The key's image with its ring drawn on top
+function ringedImage(image, ring) {
+    let base = null
+    if (image != null) {
+        base = toHSImage(image)
+        if (!base) {
+            console.warn("[StreamDeckPlugin] Couldn't load the key's image to draw its ring on, so it's shown without one")
+            return image
+        }
+    }
+    const width = Number(ring.width ?? deck.ringWidth)
+    const canvas = hs.canvas.create({ x: 0, y: 0, w: KEY_SIZE, h: KEY_SIZE })
+    try {
+        const elements = []
+        if (base) elements.push({ type: "image", image: base, frame: { x: 0, y: 0, w: KEY_SIZE, h: KEY_SIZE } })
+        elements.push({
+            type: "rectangle",
+            action: "stroke",
+            strokeColor: ring.color ?? deck.ringColor,
+            strokeWidth: width,
+            roundedRectRadii: { xRadius: 24, yRadius: 24 },
+            frame: { x: width / 2, y: width / 2, w: KEY_SIZE - width, h: KEY_SIZE - width }
+        })
+        canvas.appendElements(elements)
+        return canvas.imageFromCanvas() || image
+    } finally {
+        canvas.destroy()
+    }
+}
+
+// Turns a control's changed fields into an update message's fields. `visual` is everything set on
+// the control, which the image needs when only its ring changed.
+function encodeVisual(fields, visual) {
     const result = {}
     const deleteFiles = []
+    if ("image" in fields || "ring" in fields) {
+        const image = visual.ring ? ringedImage(visual.image, visual.ring) : visual.image
+        result.image = image == null ? null : encodeImage(image, deleteFiles, KEY_SIZE)
+    }
     for (const field of VISUAL_FIELDS) {
-        if (!(field in fields)) continue
+        if (!(field in fields) || field === "image") continue
         const value = fields[field]
         if (value == null) {
             result[field] = null
-        } else if (field === "image") {
-            result.image = encodeImage(value, deleteFiles, KEY_SIZE)
         } else if (field === "feedback") {
             const feedback = {}
             for (const [key, item] of Object.entries(value)) {
@@ -313,10 +421,11 @@ function send(message) {
     connection.write(line + "\n")
 }
 
-function sendUpdate(target, fields) {
+function sendUpdate(control, fields) {
     if (!connection) return    // it's all sent in the state message when the plugin connects
+    const target = control.target
     try {
-        send(Object.assign({ type: "update", target }, encodeVisual(fields)))
+        send(Object.assign({ type: "update", target }, encodeVisual(fields, control.visual)))
     } catch (err) {
         console.error(`[StreamDeckPlugin] Couldn't update ${target.name || target.id}: ${err.message || err}`)
     }
@@ -327,7 +436,7 @@ function sendState() {
     const add = (into, key, c) => {
         if (Object.keys(c.visual).length === 0) return
         try {
-            into[key] = encodeVisual(c.visual)
+            into[key] = encodeVisual(c.visual, c.visual)
         } catch (err) {
             console.error(`[StreamDeckPlugin] Couldn't send ${key}: ${err.message || err}`)
         }
