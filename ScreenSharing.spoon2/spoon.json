@@ -1,0 +1,6 @@
+{
+    "name": "ScreenSharing",
+    "author": "Chris Jones",
+    "version": "1.0.0",
+    "description": "Starts and stops a macOS Screen Sharing session to another Mac, and makes the session window fullscreen once it connects."
+}
