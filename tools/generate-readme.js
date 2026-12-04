@@ -24,6 +24,22 @@ function anchor(text) {
     return text.trim().toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-")
 }
 
+/**
+ * The part of an overview that goes in the README: everything before its first heading. The
+ * rest, such as reference material, is only on the Spoon's docs page.
+ */
+function summary(description) {
+    const lines = description.split("\n")
+    let inFence = false
+    for (const [index, line] of lines.entries()) {
+        if (/^\s*(```|~~~)/.test(line)) inFence = !inFence
+        if (!inFence && /^#{1,6}\s/.test(line)) {
+            return lines.slice(0, index).join("\n").trim()
+        }
+    }
+    return description
+}
+
 function escapeTableCell(text) {
     return String(text).replace(/\|/g, "\\|").replace(/\r?\n/g, " ")
 }
@@ -58,7 +74,8 @@ function render({ root = ROOT, slug = repositorySlug(root), docs = docsURL(slug)
             }
         }
 
-        lines.push(overview?.description || spoon.json.description || "")
+        const description = overview?.description ? summary(overview.description) : ""
+        lines.push(description || spoon.json.description || "")
 
         const examples = overview?.examples ?? []
         if (examples.length > 0) {
@@ -120,4 +137,4 @@ if (require.main === module) {
     }
 }
 
-module.exports = { render, update, BEGIN, END }
+module.exports = { render, update, summary, BEGIN, END }

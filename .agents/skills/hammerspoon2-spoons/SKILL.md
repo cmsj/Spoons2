@@ -24,7 +24,7 @@ For exact API signatures, read `types/hammerspoon.d.ts` (run `npm run types` to 
 The guide covers Spoons in general. On top of that, this repository's tooling expects:
 
 1. **Each Spoon is a `Name.spoon2` directory**, at the top level or in `Spoons/`, whose `spoon.json` `name` is `Name`.
-2. **`init.js` starts with a `/** */` overview comment**, before any code: a Markdown description of the Spoon, then one `@example` showing `hs.spoons.use("Name", {...})`. Several usages go in the same `@example`, separated by a blank line and a `// or, ...` comment. Don't put `source` in the examples: the README and docs add this repository's.
+2. **`init.js` starts with a `/** */` overview comment**, before any code: a Markdown description of the Spoon, then one `@example` showing `hs.spoons.use("Name", {...})`. Several usages go in the same `@example`, separated by a blank line and a `// or, ...` comment. The README shows the description only up to its first Markdown heading (`### ...`), so put reference material, such as the details of objects a method returns, under a heading: it's then only on the Spoon's docs page. Don't put `source` in the examples: the README and docs add this repository's.
 3. **`module.exports` is set once, at the top level, to an object literal**, directly or as `const spoon = module.exports = {...}`. Every export is a property of that literal, not added later, so the tooling can see it.
 4. **Every export has a `/** */` comment**:
    - a setting: what it does, and `@type {...}` (its default comes from the code);

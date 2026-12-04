@@ -11,7 +11,7 @@ const { RuleTester } = require("eslint")
 
 const { analyseSource, parseJSDoc, addSourceToExample, formatHotkey } = require("../lib/extract")
 const { checkRepository } = require("../validate-spoons")
-const { render, update } = require("../generate-readme")
+const { render, update, summary } = require("../generate-readme")
 const plugin = require("../eslint-plugin-spoon")
 const { ROOT } = require("../lib/discover")
 
@@ -141,6 +141,12 @@ describe("generate-readme", () => {
         const updated = update(readme, "NEW")
         assert.match(updated, /^# Mine\n\nIntro\n\n<!-- BEGIN SPOONS[^\n]*-->\n\nNEW\n\n<!-- END SPOONS -->\n\nFooter\n$/)
         assert.throws(() => update("no markers", "NEW"))
+    })
+
+    test("only puts an overview's text before its first heading in the README", () => {
+        assert.equal(summary("Does things.\n\n### Details\n\nLots of them."), "Does things.")
+        assert.equal(summary("Does things.\n\n```\n# not a heading\n```"), "Does things.\n\n```\n# not a heading\n```")
+        assert.equal(summary("Just this."), "Just this.")
     })
 
     test("lists the example Spoon, with this repository in its example", () => {
