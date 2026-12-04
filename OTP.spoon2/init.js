@@ -200,7 +200,7 @@ const SHA512_K = [
 
 function sha512(bytes) {
     const MASK = (1n << 64n) - 1n
-    const r = (x, n) => ((x >> n) | (x << (64n - n))) & MASK
+    const r = (/** @type {bigint} */ x, /** @type {bigint} */ n) => ((x >> n) | (x << (64n - n))) & MASK
     const len = bytes.length
     const total = Math.ceil((len + 17) / 128) * 128
     const p = new Uint8Array(total)

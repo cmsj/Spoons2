@@ -143,6 +143,7 @@ function after(seconds, fn) {
 
 function elementsFor(center, far) {
     const whole = { x: 0, y: 0, w: "100%", h: "100%" }
+    /** @type {HSCanvasElement[]} */
     const elements = [
         { type: "rectangle", action: "build", frame: whole },
         { type: "circle", action: "clip", reversePath: true, center, radius: far },
