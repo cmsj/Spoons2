@@ -1,27 +1,45 @@
-// FocusBorder — draws a border around the focused window, if there is one.
-//
-// An hs.windowfilter decides which windows deserve a border (visible, non-fullscreen windows in
-// the current Space, minus the default filter's transient apps like Spotlight) and tells us when
-// anything relevant happens to them. A single click-through hs.canvas is moved over whichever
-// allowed window is focused, and hidden when none is.
-//
-// Usage:
-//   hs.spoons.use("FocusBorder", { source: "cmsj/Spoons2", start: true })
-//
-//   // or, configured:
-//   hs.spoons.use("FocusBorder", {
-//       source: "cmsj/Spoons2",
-//       config: { color: "#FF8800", width: 6 },
-//       start: true,
-//   })
+/**
+ * Draws a border round the focused window, and follows it as it moves, is focused, minimised or
+ * closed. The border is click-through, shows on every Space, and is hidden for fullscreen
+ * windows. Its `color`, `width` and corner `radius` can be configured.
+ *
+ * ### How it works
+ *
+ * An `hs.windowfilter` decides which windows get a border (visible, non-fullscreen windows in the
+ * current Space, minus the default filter's transient apps like Spotlight), and a single
+ * `hs.canvas` is moved over whichever of them is focused.
+ *
+ * @example
+ * hs.spoons.use("FocusBorder", { start: true })
+ *
+ * // or, configured:
+ * hs.spoons.use("FocusBorder", {
+ *     config: { color: "#FF8800", width: 6 },
+ *     start: true,
+ * })
+ */
 
 const obj = {
-    /// Border colour: a hex string or {red, green, blue, alpha}
+    /**
+     * The border's colour: a hex string, such as `"#FF8800"`, or `{red, green, blue, alpha}`.
+     * Call `refresh()` after changing it while running.
+     * @type {string|Object}
+     */
     color: { red: 0, green: 0.85, blue: 0.2, alpha: 1 },
-    /// Border thickness, in points
+
+    /**
+     * The border's thickness, in points.
+     * @type {number}
+     */
     width: 4,
-    /// Corner radius of the window's edge the border follows, in points (0 for square corners)
+
+    /**
+     * The corner radius of the window edge the border follows, in points (0 for square corners).
+     * @type {number}
+     */
     radius: 16,
+
+    start, stop, refresh,
 }
 
 // Events after which the focused window, or where it is, may have changed
@@ -78,7 +96,11 @@ function draw(winFrame) {
     if (!canvas.isShowing()) canvas.show(0)
 }
 
-obj.start = function() {
+/**
+ * Starts drawing the border round the focused window. Does nothing if it's already running.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
+function start() {
     if (filter) return obj
 
     filter = hs.windowfilter.create().setOverrideRule({ visible: true, currentSpace: true, fullscreen: false })
@@ -94,7 +116,11 @@ obj.start = function() {
     return obj
 }
 
-obj.stop = function() {
+/**
+ * Stops drawing the border, and removes it.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
+function stop() {
     if (filter) {
         for (const event of EVENTS) filter.off(event, listener)
         filter = null
@@ -106,8 +132,11 @@ obj.stop = function() {
     return obj
 }
 
-/// Redraws the border, e.g. after changing `color`, `width` or `radius`
-obj.refresh = function() {
+/**
+ * Redraws the border, e.g. after changing `color`, `width` or `radius`.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
+function refresh() {
     update()
     return obj
 }

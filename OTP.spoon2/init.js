@@ -1,65 +1,81 @@
-// OTP — copies one-time codes (TOTP, RFC 6238, and HOTP, RFC 4226) to the pasteboard.
-//
-// Each code's secret is kept in the keychain with hs.keychain, under the service "OTP" and an
-// account named after the code, so it never has to appear in your config. Everything else about
-// a code (its type, digits, period, algorithm) lives in the codes setting.
-//
-// The secret can instead be an otpauth:// URI (Google's Key Uri Format, also described by
-// draft-andesco-otpauth-uri), which is what a setup QR code contains. The URI's type, digits,
-// period, algorithm and counter are then used for any of those settings the code's config doesn't
-// give; config always wins. The URI's issuer and account are shown in the chooser.
-//
-// The copy hotkey copies the code straight away when there's only one, and otherwise shows a
-// chooser to pick which one to copy.
-//
-// hs.hashing's HMAC functions take UTF-8 strings, so they can't be given the raw bytes of a
-// base32-decoded secret. This Spoon has its own SHA-1, SHA-256 and SHA-512 instead.
-//
-// Settings (set them directly, or with hs.spoons.use()'s config option):
-//   codes      - an array of the codes to offer, in the order the chooser lists them. Each is:
-//                  name      - what the code is called, and the keychain account its secret is
-//                              stored under. Must be unique.
-//                  type      - "totp" or "hotp"
-//                  digits    - how many digits the code has
-//                  period    - TOTP only: seconds each code lasts
-//                  algorithm - "SHA1", "SHA256" or "SHA512"
-//                  counter   - HOTP only: the counter to start from. Only used until the first
-//                              code is made; after that the Spoon remembers the counter itself,
-//                              in hs.userdefaults. See resetCounter().
-//                  subText   - optional text shown under the name in the chooser
-//                Apart from name, each is optional. One that isn't given comes from the secret,
-//                if it's an otpauth URI that gives it, and otherwise defaults to type "totp",
-//                digits 6, period 30, algorithm "SHA1" and counter 0.
-//   alert      - show an on-screen alert when a code is copied (default true)
-//   clearAfter - seconds after which to clear the code from the pasteboard, if nothing else has
-//                been copied since, or null to leave it there (default null)
-//
-// Storing a secret (once, from the Console). The secret is either the base32 text that sites show
-// alongside their QR code (spaces, dashes and lowercase are fine), or the QR code's otpauth URI:
-//   hs.spoons.OTP.setSecret("GitHub", "JBSW Y3DP EHPK 3PXP")
-//   hs.spoons.OTP.setSecret("AWS", "otpauth://totp/AWS:me?secret=JBSWY3DPEHPK3PXP&issuer=AWS")
-//   hs.spoons.OTP.setSecret("Bank", "...", { requireUserPresence: true })   // Touch ID each time
-//
-// Usage:
-//   hs.spoons.use("OTP", {
-//       source: "cmsj/Spoons2",
-//       config: {
-//           codes: [
-//               { name: "GitHub" },
-//               { name: "AWS", subText: "root account" },
-//               { name: "VPN", type: "hotp", digits: 8 },
-//           ],
-//       },
-//       hotkeys: { copy: [["cmd", "alt", "ctrl"], "o"] },
-//   })
+/**
+ * Copies one-time codes (TOTP, RFC 6238, and HOTP, RFC 4226) to the pasteboard with the `copy`
+ * hotkey, showing a chooser when more than one code is set up. Optionally shows an alert, and
+ * clears the code from the pasteboard after a while.
+ *
+ * Each code's secret is kept in the keychain, under the service "OTP" and an account named after
+ * the code, so it never has to appear in your config. Everything else about a code (its type,
+ * digits, period and algorithm) is in the `codes` setting.
+ *
+ * Store each code's secret once, from the Console, with `setSecret()`. The secret is either the
+ * base32 text a site shows alongside its QR code (spaces, dashes and lowercase are fine), or the
+ * QR code's `otpauth://` URI (Google's Key Uri Format). A URI's type, digits, period, algorithm
+ * and counter are used for any of those the code's config doesn't give, and its issuer and
+ * account are shown in the chooser.
+ *
+ * ### How it works
+ *
+ * `hs.hashing`'s HMAC functions take UTF-8 strings, so they can't be given the raw bytes of a
+ * base32-decoded secret. This Spoon has its own SHA-1, SHA-256 and SHA-512 instead.
+ *
+ * @example
+ * hs.spoons.use("OTP", {
+ *     config: {
+ *         codes: [
+ *             { name: "GitHub" },
+ *             { name: "AWS", subText: "root account" },
+ *             { name: "VPN", type: "hotp", digits: 8 },
+ *         ],
+ *     },
+ *     hotkeys: { copy: [["cmd", "alt", "ctrl"], "o"] },
+ * })
+ *
+ * // Store each code's secret once, from the Console
+ * hs.spoons.OTP.setSecret("GitHub", "JBSW Y3DP EHPK 3PXP")
+ * hs.spoons.OTP.setSecret("AWS", "otpauth://totp/AWS:me?secret=JBSWY3DPEHPK3PXP&issuer=AWS")
+ * hs.spoons.OTP.setSecret("Bank", "...", { requireUserPresence: true })   // Touch ID each time
+ */
 
 const obj = {
-    /// The codes to offer: [{ name, type, digits, period, algorithm, counter, subText }]
+    /**
+     * The codes to offer, in the order the chooser lists them. Each is an object with:
+     *
+     * - `name`: what the code is called, and the keychain account its secret is stored under.
+     *   Must be unique.
+     * - `type`: `"totp"` or `"hotp"`
+     * - `digits`: how many digits the code has
+     * - `period`: TOTP only: seconds each code lasts
+     * - `algorithm`: `"SHA1"`, `"SHA256"` or `"SHA512"`
+     * - `counter`: HOTP only: the counter to start from. It's only used until the first code is
+     *   made; after that the Spoon remembers the counter itself. See `resetCounter()`.
+     * - `subText`: text shown under the name in the chooser
+     *
+     * Only `name` is needed. Anything else not given comes from the secret, if it's an otpauth
+     * URI that gives it, and otherwise defaults to type `"totp"`, 6 digits, a period of 30,
+     * algorithm `"SHA1"` and counter 0.
+     * @type {Object[]}
+     */
     codes: [],
-    /// Whether to show an alert when a code is copied
+
+    /**
+     * Whether to show an alert when a code is copied.
+     * @type {boolean}
+     */
     alert: true,
-    /// Seconds after which to clear a copied code from the pasteboard, or null to leave it
+
+    /**
+     * Seconds after which to clear a copied code from the pasteboard, if nothing else has been
+     * copied since, or `null` to leave it there.
+     * @type {number|null}
+     */
     clearAfter: null,
+
+    bindings: {
+        /** Copies the only code, or shows a chooser to pick one if there's more than one. */
+        copy: { pressed: () => copy(), message: "Copy a one-time code" },
+    },
+
+    copy, copyCode, showChooser, code, codeFor, setSecret, removeSecret, resetCounter, stop,
 }
 
 const LOG = "[OTP]"
@@ -184,7 +200,7 @@ const SHA512_K = [
 
 function sha512(bytes) {
     const MASK = (1n << 64n) - 1n
-    const r = (x, n) => ((x >> n) | (x << (64n - n))) & MASK
+    const r = (/** @type {bigint} */ x, /** @type {bigint} */ n) => ((x >> n) | (x << (64n - n))) & MASK
     const len = bytes.length
     const total = Math.ceil((len + 17) / 128) * 128
     const p = new Uint8Array(total)
@@ -329,7 +345,7 @@ function percentDecode(text, what) {
     try {
         return decodeURIComponent(text)
     } catch (e) {
-        throw new Error(`the otpauth URI's ${what} isn't validly percent-encoded`)
+        throw new Error(`the otpauth URI's ${what} isn't validly percent-encoded`, { cause: e })
     }
 }
 
@@ -459,12 +475,15 @@ function rememberURIInfo(name, uri) {
     }
 }
 
-/// Works out a code from its secret, without touching the keychain or any HOTP counter.
-/// - secret: the base32 secret, or an otpauth:// URI
-/// - code: the code's settings, as in the codes setting (name is not needed). These override
-///   any the URI gives.
-/// - at: TOTP: the time, as a Date or milliseconds since 1970 (default now). HOTP: the counter
-///   (default the code's counter setting).
+/**
+ * Works out a code from its secret, without touching the keychain or any HOTP counter.
+ * @param {string} secret The base32 secret, or an otpauth:// URI
+ * @param {Object} code The code's settings, as in the `codes` setting (`name` isn't needed).
+ *   These override any the URI gives.
+ * @param {Date|number} [at] TOTP: the time, as a Date or milliseconds since 1970 (default now).
+ *   HOTP: the counter (default the code's `counter` setting).
+ * @returns {string} The code
+ */
 function codeFor(secret, code, at) {
     const { key, settings } = prepare(secret, explicitSettings({ name: "code", ...code }))
     return valueAt(key, settings, at)
@@ -492,8 +511,12 @@ function generate(name) {
     })
 }
 
-/// Returns a Promise of the named code's current code. For an HOTP code, this uses up its
-/// counter's current value, as the server expects each code to be used only once.
+/**
+ * Works out the named code's current value. For an HOTP code, this uses up its counter's current
+ * value, as the server expects each code to be used only once.
+ * @param {string} name The code's name, as in the `codes` setting
+ * @returns {Promise<string>} The code
+ */
 function code(name) {
     return generate(name).then(result => result.value)
 }
@@ -512,7 +535,11 @@ function scheduleClear(changeCount) {
     })
 }
 
-/// Copies the named code to the pasteboard. Returns a Promise that resolves to the code.
+/**
+ * Copies the named code to the pasteboard.
+ * @param {string} name The code's name, as in the `codes` setting
+ * @returns {Promise<string|null>} The code, or `null` if it couldn't be copied
+ */
 function copyCode(name) {
     return generate(name).then(({ value, settings }) => {
         if (!hs.pasteboard.writeString(value)) throw new Error("couldn't write to the pasteboard")
@@ -546,7 +573,10 @@ function describe(s) {
     return "One-time code"
 }
 
-/// Shows a chooser of the configured codes, and copies the one picked
+/**
+ * Shows a chooser of the configured codes, and copies the one picked.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function showChooser() {
     const codes = configuredCodes()
     if (!chooser) {
@@ -561,7 +591,10 @@ function showChooser() {
     return obj
 }
 
-/// Copies the only configured code, or shows a chooser to pick one if there's more than one
+/**
+ * Copies the only configured code, or shows a chooser to pick one if there's more than one.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function copy() {
     const codes = configuredCodes()
     if (codes.length === 0) {
@@ -575,14 +608,17 @@ function copy() {
     return obj
 }
 
-/// Stores a code's secret in the keychain, replacing any already stored for it.
-/// - name: the code's name, as in the codes setting
-/// - secret: the base32 secret (spaces, dashes and lowercase are fine), or an otpauth:// URI,
-///   whose type, digits, period, algorithm and counter are used for any of those the code's
-///   config doesn't set
-/// - options: passed to hs.keychain.set(), e.g. { requireUserPresence: true } to need Touch ID
-///   (or your password) each time the code is copied, or { synchronizable: true } to sync it
-///   through iCloud Keychain
+/**
+ * Stores a code's secret in the keychain, replacing any already stored for it.
+ * @param {string} name The code's name, as in the `codes` setting
+ * @param {string} secret The base32 secret (spaces, dashes and lowercase are fine), or an
+ *   otpauth:// URI, whose type, digits, period, algorithm and counter are used for any of those
+ *   the code's config doesn't set
+ * @param {Object} [options] Passed to `hs.keychain.set()`: e.g. `{ requireUserPresence: true }`
+ *   to need Touch ID (or your password) each time the code is copied, or
+ *   `{ synchronizable: true }` to sync it through iCloud Keychain
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function setSecret(name, secret, options) {
     if (typeof name !== "string" || name === "") throw new Error("name must be a non-empty string")
     if (typeof secret !== "string") throw new Error("secret must be a string")
@@ -602,16 +638,24 @@ function setSecret(name, secret, options) {
     return obj
 }
 
-/// Removes a code's secret from the keychain, and forgets its HOTP counter. Returns whether there
-/// was a secret to remove.
+/**
+ * Removes a code's secret from the keychain, and forgets its HOTP counter.
+ * @param {string} name The code's name
+ * @returns {boolean} Whether there was a secret to remove
+ */
 function removeSecret(name) {
     hs.userdefaults.clear(counterKey(name))
     hs.userdefaults.clear(infoKey(name))
     return hs.keychain.remove(KEYCHAIN_SERVICE, name)
 }
 
-/// Sets the counter an HOTP code will use next, e.g. to resynchronise with the server. Without a
-/// value, goes back to the counter from the code's config, or its otpauth URI.
+/**
+ * Sets the counter an HOTP code will use next, e.g. to resynchronise with the server.
+ * @param {string} name The code's name
+ * @param {number} [value] The next counter. Without it, goes back to the counter from the code's
+ *   config, or its otpauth URI.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function resetCounter(name, value) {
     if (value === undefined) {
         hs.userdefaults.clear(counterKey(name))
@@ -622,24 +666,14 @@ function resetCounter(name, value) {
     return obj
 }
 
-obj.copy = copy
-obj.copyCode = copyCode
-obj.showChooser = showChooser
-obj.code = code
-obj.codeFor = codeFor
-obj.setSecret = setSecret
-obj.removeSecret = removeSecret
-obj.resetCounter = resetCounter
-
-obj.stop = function () {
+/**
+ * Hides the chooser, and cancels clearing the pasteboard.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
+function stop() {
     if (clearTimer) { clearTimer.stop(); clearTimer = null }
     if (chooser) { chooser.hide(); chooser = null }
     return obj
-}
-
-// Actions for bindHotkeys(), which hs.spoons.load() provides
-obj.bindings = {
-    copy: { pressed: () => copy(), message: "Copy a one-time code" },
 }
 
 module.exports = obj

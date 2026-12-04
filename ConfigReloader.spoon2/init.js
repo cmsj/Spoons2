@@ -1,61 +1,54 @@
-// ConfigReloader — reloads the Hammerspoon 2 config when the files in its directory change.
-//
-// It watches the config directory (hs.appinfo.configDir) with hs.fs.createPathWatcher(), and
-// decides whether each change should cause a reload:
-//   - Only changes that create, remove, rename or modify something count (see `events`), so
-//     metadata-only changes (Spotlight, backup tools, `touch`, quarantine xattrs) are ignored.
-//   - The changed path, relative to the config directory (e.g. "init.js" or
-//     "Spoons/Foo.spoon2/init.js"), must match one of `reloadOn` and none of `ignore`. `ignore`
-//     wins. Matching relative paths means patterns don't depend on where the config lives, and a
-//     pattern for hidden files doesn't match the (often hidden) config directory itself.
-//   - If macOS reports that it dropped events, we can't know what changed, so that counts too.
-//
-// Changes are debounced: the reload waits until nothing relevant has changed for `debounce`
-// seconds, so a burst of writes (an editor's save, hs.spoons.install() copying a Spoon in)
-// causes one reload. `maxWait` stops a steady stream of changes putting it off forever.
-//
-// For work that writes into the config directory over a longer time, such as
-// hs.spoons.updateAll() (which downloads and installs Spoons one batch at a time), wrap it in
-// whilePaused(): changes are collected while it runs, and there's at most one reload after it
-// finishes.
-//
-// Loop guard: a config that writes a matching file into its own directory every time it loads
-// would reload forever. A reload whose first change came within `loopSettle` seconds of the
-// watcher starting counts as "early"; after `loopLimit` early reloads in a row, start() refuses
-// to watch and logs an error. The next reload (manual, or after fixing the config) starts
-// watching again.
-//
-// Limitation: when a whole directory is moved into or out of the config directory, macOS reports
-// only the directory, not the files inside it, and the default patterns don't match a directory.
-// hs.spoons.install() copies Spoons in file by file, so it isn't affected.
-//
-// Settings (set them directly, or with hs.spoons.use()'s config option, before start()):
-//   reloadOn  - patterns (RegExps or strings) for relative paths whose changes cause a reload
-//               (default: any .js file)
-//   ignore    - patterns for relative paths whose changes never cause a reload, even if they
-//               match reloadOn (default: anything with a hidden path component, such as .git/,
-//               and anything in node_modules/)
-//   events    - the pathwatcher flags that count as a change (default: itemCreated,
-//               itemRemoved, itemRenamed, itemModified)
-//   debounce  - seconds without relevant changes to wait before reloading (default 1.5)
-//   maxWait   - most seconds to wait after the first change before reloading anyway (default 10)
-//   loopLimit - early reloads in a row before the loop guard stops watching (default 3)
-//   loopSettle - seconds after start() in which a change makes its reload "early" (default 5)
-//   onReload  - optional function called with the changed relative paths just before reloading;
-//               returning false cancels that reload
-//
-// Usage:
-//   hs.spoons.use("ConfigReloader", { source: "cmsj/Spoons2", start: true })
-//
-//   // or, configured:
-//   hs.spoons.use("ConfigReloader", {
-//       source: "cmsj/Spoons2",
-//       config: { ignore: [/(^|\/)\./, /^scratch\//], debounce: 3 },
-//       start: true,
-//   })
-//
-//   // Install updates without reloading after each Spoon
-//   hs.spoons.ConfigReloader.whilePaused(() => hs.spoons.updateAll())
+/**
+ * Watches the Hammerspoon 2 config directory (`hs.appinfo.configDir`), and reloads the config
+ * when files in it change. By default any `.js` file counts, except in hidden directories (such
+ * as `.git/`) and `node_modules/`. Changes are debounced, so a burst of writes causes one reload,
+ * and a loop guard stops a config that changes its own files from reloading forever. Wrap
+ * long-running writes, such as `hs.spoons.updateAll()`, in `whilePaused()` to get a single
+ * reload at the end.
+ *
+ * ### How it works
+ *
+ * Whether a change causes a reload:
+ *
+ * - Only changes that create, remove, rename or modify something count (see `events`), so
+ *   metadata-only changes (Spotlight, backup tools, `touch`, quarantine xattrs) are ignored.
+ * - The changed path, relative to the config directory (e.g. `init.js` or
+ *   `Spoons/Foo.spoon2/init.js`), must match one of `reloadOn` and none of `ignore`. `ignore`
+ *   wins. Matching relative paths means patterns don't depend on where the config lives, and a
+ *   pattern for hidden files doesn't match the (often hidden) config directory itself.
+ * - If macOS reports that it dropped events, it can't know what changed, so that counts too.
+ *
+ * Changes are debounced: the reload waits until nothing relevant has changed for `debounce`
+ * seconds, so a burst of writes (an editor's save, `hs.spoons.install()` copying a Spoon in)
+ * causes one reload. `maxWait` stops a steady stream of changes putting it off forever.
+ *
+ * For work that writes into the config directory over a longer time, such as
+ * `hs.spoons.updateAll()` (which installs Spoons one batch at a time), wrap it in
+ * `whilePaused()`: changes are collected while it runs, and there's at most one reload after it
+ * finishes.
+ *
+ * A loop guard stops a config that writes a matching file into its own directory every time it
+ * loads from reloading forever. A reload whose first change came within `loopSettle` seconds of
+ * the watcher starting counts as "early", and after `loopLimit` early reloads in a row, `start()`
+ * refuses to watch and logs an error. The next reload (manual, or after fixing the config) starts
+ * watching again.
+ *
+ * When a whole directory is moved into or out of the config directory, macOS reports only the
+ * directory, not the files inside it, and the default patterns don't match a directory.
+ * `hs.spoons.install()` copies Spoons in file by file, so it isn't affected.
+ *
+ * @example
+ * hs.spoons.use("ConfigReloader", { start: true })
+ *
+ * // or, configured:
+ * hs.spoons.use("ConfigReloader", {
+ *     config: { ignore: [/(^|\/)\./, /^scratch\//], debounce: 3 },
+ *     start: true,
+ * })
+ *
+ * // Install updates without reloading after each Spoon
+ * hs.spoons.ConfigReloader.whilePaused(() => hs.spoons.updateAll())
+ */
 
 const LOG = "[ConfigReloader]"
 const STATE_KEY = "ConfigReloader.loopGuard"
@@ -72,27 +65,79 @@ const defaultIgnore = [/(^|\/)\./, /(^|\/)node_modules\//]
 const defaultEvents = ["itemCreated", "itemRemoved", "itemRenamed", "itemModified"]
 
 const obj = {
-    /// Patterns for relative paths whose changes cause a reload
+    /**
+     * Patterns (RegExps or strings) for paths, relative to the config directory, whose changes
+     * cause a reload. The default matches any `.js` file.
+     * @type {(RegExp|string)[]}
+     */
     reloadOn: [...defaultReloadOn],
-    /// Patterns for relative paths whose changes never cause a reload. These win over reloadOn.
+
+    /**
+     * Patterns for relative paths whose changes never cause a reload, even if they match
+     * `reloadOn`. The default matches anything with a hidden path component, such as `.git/`,
+     * and anything in `node_modules/`.
+     * @type {(RegExp|string)[]}
+     */
     ignore: [...defaultIgnore],
-    /// The pathwatcher flags that count as a change
+
+    /**
+     * The path watcher flags that count as a change. The default is `itemCreated`,
+     * `itemRemoved`, `itemRenamed` and `itemModified`.
+     * @type {string[]}
+     */
     events: [...defaultEvents],
-    /// Seconds without relevant changes to wait before reloading
+
+    /**
+     * Seconds without relevant changes to wait before reloading.
+     * @type {number}
+     */
     debounce: 1.5,
-    /// Most seconds to wait after the first change before reloading anyway
+
+    /**
+     * The most seconds to wait after the first change before reloading anyway.
+     * @type {number}
+     */
     maxWait: 10,
-    /// Early reloads in a row before the loop guard stops watching
+
+    /**
+     * Early reloads in a row before the loop guard stops watching.
+     * @type {number}
+     */
     loopLimit: 3,
-    /// Seconds after start() in which a change makes its reload count as early
+
+    /**
+     * Seconds after `start()` in which a change makes its reload count as early.
+     * @type {number}
+     */
     loopSettle: 5,
-    /// Optional (paths: string[]) => boolean|void, called before reloading. false cancels it.
+
+    /**
+     * Called with the changed relative paths just before reloading. Returning `false` cancels
+     * that reload.
+     * @type {((paths: string[]) => boolean|void)|null}
+     */
     onReload: null,
 
-    /// The defaults, to build on: e.g. ignore: [...ConfigReloader.defaultIgnore, /^scratch\//]
+    /**
+     * The default `reloadOn`, to build on. Don't change it.
+     * @type {RegExp[]}
+     */
     defaultReloadOn,
+
+    /**
+     * The default `ignore`, to build on: e.g. `ignore: [...ConfigReloader.defaultIgnore, /^scratch\//]`.
+     * Don't change it.
+     * @type {RegExp[]}
+     */
     defaultIgnore,
+
+    /**
+     * The default `events`, to build on. Don't change it.
+     * @type {string[]}
+     */
     defaultEvents,
+
+    start, stop, isRunning, pause, resume, whilePaused, shutdown,
 }
 
 let watcher = null
@@ -111,7 +156,7 @@ function toRegExp(pattern, setting) {
         try {
             return new RegExp(pattern)
         } catch (e) {
-            throw new Error(`${LOG} ${setting} has an invalid pattern ${JSON.stringify(pattern)}: ${e.message}`)
+            throw new Error(`${LOG} ${setting} has an invalid pattern ${JSON.stringify(pattern)}: ${e.message}`, { cause: e })
         }
     }
     throw new Error(`${LOG} ${setting} must contain only RegExps or strings, not ${JSON.stringify(pattern)}`)
@@ -245,7 +290,12 @@ function handleEvents(paths, flags) {
 
 // MARK: - API
 
-/// Starts watching the config directory. Validates the settings first, throwing if one is wrong.
+/**
+ * Starts watching the config directory. Does nothing if it's already watching, or if the loop
+ * guard has stopped it.
+ * @returns {Object} The Spoon, so calls can be chained
+ * @throws {Error} If one of the settings is invalid
+ */
 function start() {
     if (watcher) return obj
     compiled = compile()
@@ -268,7 +318,10 @@ function start() {
     return obj
 }
 
-/// Stops watching, and forgets any changes that hadn't caused a reload yet.
+/**
+ * Stops watching, and forgets any changes that hadn't caused a reload yet.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function stop() {
     cancelTimer()
     pending = null
@@ -281,20 +334,29 @@ function stop() {
     return obj
 }
 
-/// Whether the config directory is being watched
+/**
+ * Whether the config directory is being watched.
+ * @returns {boolean} `true` if it's watching
+ */
 function isRunning() {
     return watcher !== null
 }
 
-/// Holds off reloading until a matching resume(). Changes are still collected, and cause one
-/// reload after the last resume(). Pauses nest.
+/**
+ * Holds off reloading until a matching `resume()`. Changes are still collected, and cause one
+ * reload after the last `resume()`. Pauses nest.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function pause() {
     pauseDepth += 1
     cancelTimer()
     return obj
 }
 
-/// Undoes a pause(). Once nothing is paused, reloads if anything changed in the meantime.
+/**
+ * Undoes a `pause()`. Once nothing is paused, reloads if anything changed in the meantime.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function resume() {
     if (pauseDepth === 0) return obj
     pauseDepth -= 1
@@ -306,8 +368,11 @@ function resume() {
     return obj
 }
 
-/// Pauses until work finishes. work is a Promise, or a function, which may return a Promise.
-/// Returns a Promise that settles as work does.
+/**
+ * Pauses until `work` finishes, then resumes, so there's at most one reload afterwards.
+ * @param {Promise|Function} work A Promise, or a function, which may return a Promise
+ * @returns {Promise} A Promise that settles as `work` does
+ */
 function whilePaused(work) {
     pause()
     let result
@@ -320,15 +385,10 @@ function whilePaused(work) {
     return result.finally(() => resume())
 }
 
-obj.start = start
-obj.stop = stop
-obj.isRunning = isRunning
-obj.pause = pause
-obj.resume = resume
-obj.whilePaused = whilePaused
-
-// Called by hs.spoons before the config is torn down
-obj.shutdown = function () {
+/**
+ * Called by Hammerspoon 2 when the config is reloaded or it quits. Stops watching.
+ */
+function shutdown() {
     stop()
 }
 

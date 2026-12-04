@@ -1,49 +1,43 @@
-// Statuslets — small coloured status dots in the bottom-right corner of the primary screen,
-// drawn with hs.canvas. Ported from the v1 statuslets.lua config.
-//
-// Each statuslet is a label and a dot, coloured by a check you supply: either a command (exit
-// code 0 is OK, anything else is a failure) or a function. They're laid out in columns so the
-// canvas is never taller than the Dock, and it shows on every Space except full-screen ones.
-//
-// Settings (set them directly, or with hs.spoons.use()'s config option, before start()):
-//   statuslets      Array of statuslets (see below). Default: []
-//   interval        Default seconds between checks, for statuslets without their own. Default: 300
-//   colors          Colours for the `ok`, `fail` and `pending` states (pending is shown until a
-//                   statuslet's first check finishes). Any colour hs.canvas accepts.
-//   textColor       Label colour. Default: "#FFFFFF"
-//   backgroundColor Colour of a rounded backdrop behind the statuslets, or null for none. Default: null
-//   textSize        Label font size; shrunk if a single row wouldn't fit beside the Dock. Default: 12
-//   dotSize         Diameter of each dot. Default: 10
-//   padding         Space around the statuslets, inside the canvas. Default: 4
-//   fallbackHeight  Maximum height when the Dock reserves no space (it's auto-hidden). Default: 48
-//   level           Window level, a name from hs.canvas.windowLevels. Default: "floating"
-//
-// A statuslet is an object with:
-//   name      The label shown next to its dot
-//   interval  Seconds between checks. Default: the Spoon's `interval`
-// and either:
-//   command   The full path of an executable to run; exit code 0 colours the dot `ok`, any
-//             other exit code `fail`
-//   args      An array of arguments for `command`, or a function returning one, called before
-//             each run (for arguments that change, like today's date)
-// or:
-//   check     A function returning (or returning a Promise of) the dot's state: true for `ok`,
-//             false for `fail`, the name of one of `colors`, or any colour hs.canvas accepts.
-//             A thrown error or rejected Promise colours the dot `fail`.
-//
-// Usage:
-//   hs.spoons.use("Statuslets", {
-//       source: "cmsj/Spoons2",
-//       config: {
-//           statuslets: [
-//               // Green while 1.1.1.1 answers a ping, checked every minute
-//               { name: "Internet", command: "/sbin/ping", args: ["-c", "1", "-t", "5", "1.1.1.1"], interval: 60 },
-//               // Green above 20% battery, and red below
-//               { name: "Battery", check: () => hs.power.percentage > 20 },
-//           ],
-//       },
-//       start: true,
-//   })
+/**
+ * Small coloured status dots, with labels, in the bottom-right corner of the primary screen beside
+ * the Dock. Each one is coloured by a check you supply: a command (exit code 0 is green, anything
+ * else red) or a function, run on its own interval. They're laid out in columns so they never get
+ * taller than the Dock, and they show on every Space except fullscreen ones. Ported from the v1
+ * `statuslets.lua` config.
+ *
+ * ### Statuslets
+ *
+ * A statuslet is an object with:
+ *
+ * - `name`: the label shown next to its dot
+ * - `interval`: seconds between checks. Defaults to the Spoon's `interval`.
+ *
+ * and either:
+ *
+ * - `command`: the full path of an executable to run. Exit code 0 colours the dot `ok`, and any
+ *   other exit code `fail`.
+ * - `args`: an array of arguments for `command`, or a function returning one, called before each
+ *   run (for arguments that change, like today's date)
+ *
+ * or:
+ *
+ * - `check`: a function returning (or returning a Promise of) the dot's state: `true` for `ok`,
+ *   `false` for `fail`, the name of one of `colors`, or any colour `hs.canvas` accepts. A thrown
+ *   error or rejected Promise colours the dot `fail`.
+ *
+ * @example
+ * hs.spoons.use("Statuslets", {
+ *     config: {
+ *         statuslets: [
+ *             // Green while 1.1.1.1 answers a ping, checked every minute
+ *             { name: "Internet", command: "/sbin/ping", args: ["-c", "1", "-t", "5", "1.1.1.1"], interval: 60 },
+ *             // Green above 20% battery, and red below
+ *             { name: "Battery", check: () => hs.power.percentage > 20 },
+ *         ],
+ *     },
+ *     start: true,
+ * })
+ */
 
 const ROW_GAP = 4
 const LABEL_GAP = 4
@@ -62,15 +56,65 @@ let layoutKey = null
 let layoutTimer = null
 
 const statuslets = module.exports = {
+    /**
+     * The statuslets to show, in order. See "Statuslets" above for what each one is.
+     * @type {Object[]}
+     */
     statuslets: [],
+
+    /**
+     * Seconds between checks, for statuslets without their own `interval`.
+     * @type {number}
+     */
     interval: 300,
+
+    /**
+     * Colours for the `ok`, `fail` and `pending` states. `pending` is shown until a statuslet's
+     * first check finishes. Any colour `hs.canvas` accepts.
+     * @type {Object}
+     */
     colors: { ok: "#28C940", fail: "#FF3B30", pending: "#FF9500" },
+
+    /**
+     * The labels' colour.
+     * @type {string|Object}
+     */
     textColor: "#FFFFFF",
+
+    /**
+     * The colour of a rounded backdrop behind the statuslets, or `null` for none.
+     * @type {string|Object|null}
+     */
     backgroundColor: null,
+
+    /**
+     * The labels' font size. It's shrunk if a single row wouldn't fit beside the Dock.
+     * @type {number}
+     */
     textSize: 12,
+
+    /**
+     * The diameter of each dot.
+     * @type {number}
+     */
     dotSize: 10,
+
+    /**
+     * The space around the statuslets, inside their backdrop.
+     * @type {number}
+     */
     padding: 4,
+
+    /**
+     * The most height to use when the Dock reserves no space (because it's hidden).
+     * @type {number}
+     */
     fallbackHeight: 48,
+
+    /**
+     * The window level to draw at: a name from `hs.canvas.windowLevels`.
+     * @type {string}
+     */
     level: "floating",
 
     start, stop, update, render
@@ -143,6 +187,10 @@ function computeLayout(maxHeight) {
     }
 }
 
+/**
+ * Redraws the statuslets, e.g. after changing a setting that changes how they look. Their
+ * checks aren't run again.
+ */
 function render() {
     if (!canvas) return
     const s = statuslets
@@ -221,12 +269,20 @@ function onSpaceChange(change) {
     showForSpace(change.to)
 }
 
-// Runs every statuslet's check now, or just the one called `name`
+/**
+ * Runs every statuslet's check now, or just one of them.
+ * @param {string} [name] The name of the statuslet to check. Without it, they're all checked.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function update(name) {
     entries.filter((entry) => name === undefined || entry.spec.name === name).forEach(runCheck)
     return statuslets
 }
 
+/**
+ * Shows the statuslets, and starts running their checks. Does nothing if they're already showing.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function start() {
     if (canvas) return statuslets
 
@@ -257,6 +313,10 @@ function start() {
     return statuslets
 }
 
+/**
+ * Stops running the checks, and removes the statuslets.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function stop() {
     hs.screen.off("change", onScreenChange)
     hs.screen.off("spaceChange", onSpaceChange)

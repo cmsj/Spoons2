@@ -1,43 +1,74 @@
-// MouseCircle — makes the mouse pointer impossible to miss, on any number of monitors.
-//
-// When triggered, every screen gets a click-through canvas, and they all draw one effect, centred
-// on the pointer, in their own coordinates. Together they act as a single desktop-wide surface:
-//
-//   1. Iris: the whole desktop dims, apart from a hole that closes from beyond the farthest
-//      screen corner down to a spotlight around the pointer.
-//   2. Rings: coloured rings sweep in from the edges of the desktop, one after another, and land
-//      on the pointer. On the other monitors you see their arcs moving towards the right screen.
-//   3. Lock-on: when the last ring lands, a shockwave bursts outwards and the ring around the
-//      pointer pulses.
-//   4. The iris opens again, everything fades, and the canvases are destroyed.
-//
-// The effect follows the pointer while it plays. Showing it again while it's playing restarts it.
-//
-// Usage:
-//   hs.spoons.use("MouseCircle", {
-//       source: "cmsj/Spoons2",
-//       hotkeys: { show: [["cmd", "alt", "ctrl"], "m"] },
-//   })
-//
-//   // or, configured:
-//   hs.spoons.use("MouseCircle", {
-//       source: "cmsj/Spoons2",
-//       config: { colors: ["#FF2D95", "#00E5FF", "#FFD60A"] },
-//       hotkeys: { show: [["cmd", "alt", "ctrl"], "m"] },
-//   })
+/**
+ * Finds the mouse pointer across every monitor when you press the `show` hotkey: the desktop dims
+ * around a spotlight on the pointer, coloured rings sweep in from the edges and land on it, and a
+ * shockwave pulses out. It draws above fullscreen apps and follows the pointer while it plays.
+ * The ring colours, dimming and sizes can be configured.
+ *
+ * ### How it works
+ *
+ * Every screen gets a click-through canvas, and they all draw one effect, centred on the pointer,
+ * so together they act as a single desktop-wide surface:
+ *
+ * 1. Iris: the whole desktop dims, apart from a hole that closes from beyond the farthest screen
+ *    corner down to a spotlight around the pointer.
+ * 2. Rings: coloured rings sweep in from the edges of the desktop, one after another, and land on
+ *    the pointer. On the other monitors you see their arcs moving towards the right screen.
+ * 3. Lock-on: when the last ring lands, a shockwave bursts outwards and the ring around the
+ *    pointer pulses.
+ * 4. The iris opens again, everything fades, and the canvases are destroyed.
+ *
+ * Showing it again while it's playing restarts it.
+ *
+ * @example
+ * hs.spoons.use("MouseCircle", {
+ *     hotkeys: { show: [["cmd", "alt", "ctrl"], "m"] },
+ * })
+ *
+ * // or, configured:
+ * hs.spoons.use("MouseCircle", {
+ *     config: { colors: ["#FF2D95", "#00E5FF", "#FFD60A"] },
+ *     hotkeys: { show: [["cmd", "alt", "ctrl"], "m"] },
+ * })
+ */
 
 const obj = {
-    /// Ring colours, as hex strings, in the order the rings arrive. The last one is the ring that
-    /// stays around the pointer.
+    /**
+     * The ring colours, as hex strings, in the order the rings arrive. The last one is the ring
+     * that stays around the pointer.
+     * @type {string[]}
+     */
     colors: ["#00E5FF", "#FF2D95", "#FFD60A"],
-    /// How dark the desktop gets around the spotlight, from 0 (not at all) to 1 (black)
+
+    /**
+     * How dark the desktop gets around the spotlight, from 0 (not at all) to 1 (black).
+     * @type {number}
+     */
     dimAlpha: 0.45,
-    /// Radius of the undimmed spotlight around the pointer, in points
+
+    /**
+     * The radius of the undimmed spotlight around the pointer, in points.
+     * @type {number}
+     */
     spotlightRadius: 140,
-    /// Radius of the ring that settles around the pointer, in points
+
+    /**
+     * The radius of the ring that settles around the pointer, in points.
+     * @type {number}
+     */
     ringRadius: 34,
-    /// Seconds the effect stays locked on to the pointer before fading away
+
+    /**
+     * Seconds the effect stays locked on to the pointer before fading away.
+     * @type {number}
+     */
     holdTime: 0.6,
+
+    bindings: {
+        /** Plays the effect, to show where the mouse pointer is. */
+        show: { pressed: () => show(), message: "Find the mouse pointer" },
+    },
+
+    show, stop,
 }
 
 // Element indices, the same on every screen's canvas
@@ -112,6 +143,7 @@ function after(seconds, fn) {
 
 function elementsFor(center, far) {
     const whole = { x: 0, y: 0, w: "100%", h: "100%" }
+    /** @type {HSCanvasElement[]} */
     const elements = [
         { type: "rectangle", action: "build", frame: whole },
         { type: "circle", action: "clip", reversePath: true, center, radius: far },
@@ -155,6 +187,9 @@ function follow() {
 
 // --- the effect ----------------------------------------------------------------------------
 
+/**
+ * Plays the effect, centred on the mouse pointer. Restarts it if it's already playing.
+ */
 function show() {
     teardown()
     const mine = generation
@@ -261,17 +296,13 @@ function fadeAway(mine) {
 
 // --- public API ----------------------------------------------------------------------------
 
-obj.show = show
-
-/// Removes the effect if it's showing
-obj.stop = function() {
+/**
+ * Removes the effect if it's showing.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
+function stop() {
     teardown()
     return obj
-}
-
-// Actions for bindHotkeys(), which hs.spoons.load() provides
-obj.bindings = {
-    show: { pressed: () => show(), message: "Find the mouse pointer" },
 }
 
 module.exports = obj

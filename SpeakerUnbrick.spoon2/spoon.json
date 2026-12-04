@@ -2,5 +2,5 @@
     "name": "SpeakerUnbrick",
     "author": "Chris Jones",
     "version": "1.0.1",
-    "description": "Revives audio devices that fall silent after the Mac wakes, by briefly switching them to another sample rate and back whenever the screen is unlocked."
+    "description": "Wakes up audio devices that go silent after sleep."
 }

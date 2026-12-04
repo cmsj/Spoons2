@@ -1,82 +1,75 @@
-// Seal — an Alfred-like keyword launcher built on hs.chooser, ported from the v1 Seal Spoon.
-//
-// As in v1, this file is only the core: the chooser, plugin loading, and dispatch. Each unit of
-// functionality is a plugin in its own file, and only the plugins named in the `plugins` setting
-// are loaded (when start() is called). v2's hs.chooser has no toolbar API, so v1's toolbar (whose
-// only feature was a "hide toolbar" button) is gone.
-//
-// Typed queries are dispatched by their first word (the keyword). With every bundled plugin loaded:
-//
-//   <nothing>       -> apps, plus a live calculator result (calc, apps — the only defaults)
-//   pb <text>       -> pasteboard history (pasteboard)
-//   file <text>     -> Spotlight file search (filesearch)
-//   vpn             -> list/connect VPN services (vpn)
-//   cap             -> screenshot actions (screencapture)
-//   <useraction>    -> keyword configured in the `useractions_actions` setting (useractions)
-//
-// Settings — set them with hs.spoons.use()'s `config` option, or directly on the Spoon:
-//
-//   plugins            Names of the plugins to load, in priority order (see defaultPlugins)
-//   pluginSearchPaths  Directories searched, in order, for <name>.js. Defaults to
-//                      <config dir>/seal_plugins, then this Spoon's plugins directory, so you can
-//                      add your own plugins (or override a bundled one) without editing the Spoon.
-//   <plugin>_<name>    A setting for one plugin: every setting whose key starts with the plugin's
-//                      name and an underscore is passed to that plugin, without the prefix (so
-//                      `pasteboard_historySize` reaches the pasteboard plugin as `historySize`).
-//                      See the top of each file in plugins/ for the settings it takes.
-//
-// Settings are read when start() loads the plugins, so changes made later take effect the next
-// time start() is called (after stop()).
-//
-// Hotkeys: `show` shows Seal, and `toggle` shows it or hides it if it's already showing.
-//
-// Usage:
-//   hs.spoons.use("Seal", {
-//       source: "cmsj/Spoons2",
-//       hotkeys: { toggle: [["cmd"], "space"] },
-//       start: true,
-//   })
-//
-//   // or, with every bundled plugin (keyword plugins first, so their keywords win):
-//   hs.spoons.use("Seal", {
-//       source: "cmsj/Spoons2",
-//       config: {
-//           plugins: ["pasteboard", "filesearch", "vpn", "screencapture", "useractions", "calc", "apps"],
-//           pasteboard_historySize: 500,
-//           useractions_actions: {
-//               "Google": { keyword: "g", url: "https://www.google.com/search?q=${query}" },
-//               "Wikipedia": { keyword: "wp", url: "https://en.wikipedia.org/wiki/Special:Search?search=${query}" },
-//           },
-//       },
-//       hotkeys: { toggle: [["cmd"], "space"] },
-//       start: true,
-//   })
-//
-// Writing a plugin — a file whose module.exports is an object with any of:
-//
-//   defaults               {object} Default values for this plugin's settings, keyed without the
-//                          `<plugin>_` prefix. ctx.settings is these, overridden by the user's.
-//   start(ctx)             Called by Seal's start(). Begin any background work (watchers, caches).
-//   stop(ctx)              Called by Seal's stop(). Stop whatever start() started.
-//   queryChanged(kw, rest, ctx)
-//                          Called on every plugin when the user edits the query, and when Seal is
-//                          shown. Start any asynchronous work (searches, fetches) here, and call
-//                          ctx.refresh() when its results arrive.
-//   query(kw, rest, ctx)   For a query whose first word is `kw` and remainder is `rest`: return an
-//                          array of rows if this plugin handles it, or null to pass. The first
-//                          plugin (in `plugins` order) to return rows wins. This runs on every
-//                          keystroke and every ctx.refresh(), so it must only read state, never
-//                          start work: work started here would refresh, re-run it, and loop.
-//   bare(query, ctx)       Rows to show when no plugin's query() handled the query. Every plugin's
-//                          bare rows are shown, in `plugins` order.
-//   select(row, ctx)       Required. Called with one of this plugin's rows when it's chosen.
-//
-// Rows are hs.chooser choices ({ text, subText?, valid?, ... }); any other fields are passed back
-// to select(). The `pluginId` field is reserved. `ctx` is { name, seal, settings, refresh() };
-// call refresh() to re-run the query once asynchronous results arrive.
-//
-// Plugins are loaded with require(), so a plugin's top level runs only once per config load and
-// its module-level state survives stop()/start(). Keep the top level free of side effects.
+/**
+ * An Alfred-like launcher built on `hs.chooser`, where the first word you type picks what to
+ * search. Each feature is a plugin in `Seal.spoon2/plugins/`, and only the ones you list in
+ * `plugins` are loaded. You can add your own plugins in `<config dir>/seal_plugins`. Ported from
+ * the Hammerspoon v1 Spoon.
+ *
+ * | Plugin | Keyword | What it does |
+ * | --- | --- | --- |
+ * | `apps` | *(none)* | Launches or focuses applications (on by default) |
+ * | `calc` | *(none)* | Live calculator with functions, constants and hex/binary/octal numbers; choosing the result copies it (on by default) |
+ * | `pasteboard` | `pb` | Searchable clipboard history, saved to disk, skipping entries that password managers mark as secret |
+ * | `filesearch` | `file` | Spotlight file name search under your home directory |
+ * | `vpn` | `vpn` | Lists and connects the VPN services macOS knows about |
+ * | `screencapture` | `cap` | Takes a screenshot of a selection or the full screen to the clipboard |
+ * | `useractions` | your own | Opens a URL with your query filled in, e.g. `g <text>` for a web search |
+ *
+ * Plugin settings are prefixed with the plugin's name and an underscore: every setting whose key
+ * starts with that is passed to the plugin without the prefix, so `pasteboard_historySize`
+ * reaches the pasteboard plugin as `historySize`. See the top of each file in `plugins/` for the
+ * settings it takes. Settings are read when `start()` loads the plugins, so changes made later
+ * take effect the next time `start()` is called (after `stop()`).
+ *
+ * v2's `hs.chooser` has no toolbar, so v1's toolbar (whose only feature was a "hide toolbar"
+ * button) is gone.
+ *
+ * ### Writing a plugin
+ *
+ * A plugin is a file whose `module.exports` is an object with any of:
+ *
+ * - `defaults`: default values for the plugin's settings, keyed without the `<plugin>_` prefix.
+ *   `ctx.settings` is these, overridden by the user's.
+ * - `start(ctx)`: called by Seal's `start()`. Begin any background work (watchers, caches).
+ * - `stop(ctx)`: called by Seal's `stop()`. Stop whatever `start()` started.
+ * - `queryChanged(kw, rest, ctx)`: called on every plugin when the user edits the query, and when
+ *   Seal is shown. Start any asynchronous work (searches, fetches) here, and call
+ *   `ctx.refresh()` when its results arrive.
+ * - `query(kw, rest, ctx)`: for a query whose first word is `kw` and remainder is `rest`, return
+ *   an array of rows if this plugin handles it, or `null` to pass. The first plugin (in `plugins`
+ *   order) to return rows wins. This runs on every keystroke and every `ctx.refresh()`, so it
+ *   must only read state, never start work: work started here would refresh, re-run it, and loop.
+ * - `bare(query, ctx)`: rows to show when no plugin's `query()` handled the query. Every
+ *   plugin's bare rows are shown, in `plugins` order.
+ * - `select(row, ctx)`: required. Called with one of this plugin's rows when it's chosen.
+ *
+ * Rows are `hs.chooser` choices (`{ text, subText?, valid?, ... }`); any other fields are passed
+ * back to `select()`. The `pluginId` field is reserved. `ctx` is
+ * `{ name, seal, settings, refresh() }`.
+ *
+ * Plugins are loaded with `require()`, so a plugin's top level runs only once per config load,
+ * and its module-level state survives `stop()` and `start()`. Keep the top level free of side
+ * effects.
+ *
+ * @example
+ * hs.spoons.use("Seal", {
+ *     hotkeys: { toggle: [["cmd"], "space"] },
+ *     start: true,
+ * })
+ *
+ * // or, with every bundled plugin (keyword plugins first, so their keywords win):
+ * hs.spoons.use("Seal", {
+ *     config: {
+ *         plugins: ["pasteboard", "filesearch", "vpn", "screencapture", "useractions", "calc", "apps"],
+ *         pasteboard_historySize: 500,
+ *         useractions_actions: {
+ *             "Google": { keyword: "g", url: "https://www.google.com/search?q=${query}" },
+ *             "Wikipedia": { keyword: "wp", url: "https://en.wikipedia.org/wiki/Special:Search?search=${query}" },
+ *         },
+ *     },
+ *     hotkeys: { toggle: [["cmd"], "space"] },
+ *     start: true,
+ * })
+ */
 
 // Only the plugins with no setup or background work are on by default. The others are opted into
 // by listing them, e.g. plugins: ["pasteboard", "filesearch", "vpn", "screencapture", "useractions",
@@ -215,12 +208,20 @@ function ensureChooser() {
     chooser.onQueryChange = (query) => notifyQueryChanged(query)
 }
 
+/**
+ * Shows Seal, starting it first if it isn't running.
+ */
 function show() {
     if (!started) start()
     notifyQueryChanged(chooser.query)
     chooser.show()
 }
 
+/**
+ * Shows Seal, or hides it if it's already showing. Starts it first if it isn't running.
+ * @param {string} [prefix] A keyword to start the query with, e.g. `"pb"` to search the
+ *   pasteboard history
+ */
 function toggle(prefix) {
     if (!started) start()
     if (chooser.isVisible) {
@@ -232,6 +233,11 @@ function toggle(prefix) {
     chooser.show()
 }
 
+/**
+ * Loads the plugins named in `plugins`, and starts their background work. Does nothing if Seal
+ * is already running. `show()` and `toggle()` call it if it hasn't been called.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function start() {
     if (started) return seal
     started = true
@@ -242,6 +248,10 @@ function start() {
     return seal
 }
 
+/**
+ * Hides Seal, and stops the plugins' background work.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function stop() {
     if (!started) return seal
     started = false
@@ -254,17 +264,32 @@ function stop() {
 const seal = module.exports = {
     start, stop, show, toggle,
 
-    // Settings
+    /**
+     * The names of the plugins to load, in priority order. Only `calc` and `apps`, which have no
+     * setup or background work, are loaded by default. List keyword plugins first, so their
+     * keywords take priority over the default rows.
+     * @type {string[]}
+     */
     plugins: [...defaultPlugins],
+
+    /**
+     * The directories searched, in order, for each plugin's `<name>.js`. By default,
+     * `<config dir>/seal_plugins` and then this Spoon's `plugins` directory, so you can add your
+     * own plugins (or override a bundled one) without editing the Spoon.
+     * @type {string[]}
+     */
     pluginSearchPaths: [`${hs.appinfo.configDir}/seal_plugins`, `${__dirname}/plugins`],
 
-    // Filled in by start(): the loaded plugins' modules, keyed by name
+    /**
+     * The loaded plugins' modules, keyed by name. Filled in by `start()`; don't change it.
+     * @type {Object}
+     */
     loadedPlugins: {},
 
-    // Actions for bindHotkeys(), which hs.spoons.load() provides. As in v1, toggle hides Seal if
-    // it's already showing.
     bindings: {
+        /** Shows Seal. */
         show: { pressed: () => show(), message: "Show" },
+        /** Shows Seal, or hides it if it's already showing. */
         toggle: { pressed: () => toggle(), message: "Toggle" }
     }
 }
