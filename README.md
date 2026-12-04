@@ -10,6 +10,8 @@ Each example below uses `hs.spoons.use()` with `source: "cmsj/Spoons2"`, so it d
 
 ## The Spoons
 
+📖 **[Read the documentation for all of these Spoons](https://www.hammerspoon.org/Spoons2Template/)**: every setting, hotkey action and method, with examples.
+
 | Spoon | Version | What it does |
 | --- | --- | --- |
 | [Caffeine](#caffeine) | 1.1.0 | A menubar toggle for preventing display sleep. |

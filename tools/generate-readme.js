@@ -49,6 +49,10 @@ function render({ root = ROOT, slug = repositorySlug(root), docs = docsURL(slug)
         return lines.join("\n")
     }
 
+    if (docs) {
+        lines.push(`📖 **[Read the documentation for all of these Spoons](${docs})**: every setting, hotkey action and method, with examples.`, "")
+    }
+
     lines.push("| Spoon | Version | What it does |", "| --- | --- | --- |")
     for (const spoon of spoons) {
         lines.push(`| [${spoon.name}](#${anchor(spoon.name)}) | ${escapeTableCell(spoon.json.version ?? "")} | ${escapeTableCell(spoon.json.description ?? "")} |`)

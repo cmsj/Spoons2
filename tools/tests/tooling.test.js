@@ -155,6 +155,12 @@ describe("generate-readme", () => {
         assert.match(markdown, /source: "someone\/spoons"/)
         assert.match(markdown, /\(https:\/\/someone\.github\.io\/spoons\/Example\.html\)/)
     })
+
+    test("links to the docs site above the list of Spoons, when there is one", () => {
+        const markdown = render({ root: FIXTURES, slug: "someone/spoons", docs: "https://someone.github.io/spoons/" })
+        assert.ok(markdown.indexOf("](https://someone.github.io/spoons/)**") < markdown.indexOf("| Spoon |"))
+        assert.doesNotMatch(render({ root: FIXTURES, slug: null, docs: null }), /Read the documentation/)
+    })
 })
 
 describe("eslint-plugin-spoon", () => {
