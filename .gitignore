@@ -1,0 +1,4 @@
+node_modules/
+_site/
+types/hammerspoon.d.ts
+.DS_Store
