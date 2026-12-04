@@ -25,6 +25,7 @@ Each example below uses `hs.spoons.use()` with `source: "cmsj/Spoons2"`, so it d
 | [SpeakerUnbrick](#speakerunbrick) | 1.0.1 | Wakes up audio devices that go silent after sleep. |
 | [Statuslets](#statuslets) | 1.0.0 | Small coloured status dots beside the Dock, each coloured by a command or function you supply. |
 | [StreamDeckPlugin](#streamdeckplugin) | 1.1.0 | Drives keys and dials in the Elgato Stream Deck app. |
+| [TypeSafariURL](#typesafariurl) | 1.0.0 | Types the URL of Safari's frontmost document as keystrokes. |
 | [URLDispatcher](#urldispatcher) | 1.0.0 | Sends web links to different browsers by URL or app. |
 
 ### Caffeine
@@ -303,6 +304,22 @@ hs.spoons.use("StreamDeckPlugin", { source: "cmsj/Spoons2", start: true, fn: (de
 ```
 
 [Documentation](https://cmsj.github.io/Spoons2/StreamDeckPlugin.html) · [Source](StreamDeckPlugin.spoon2)
+
+### TypeSafariURL
+
+Types the URL of Safari's frontmost document into whatever app has focus, as if you'd typed it
+yourself, when you press the `type` hotkey. Handy for getting a link into places that don't
+accept pasting, or that mangle rich text from the clipboard. The first time it runs, macOS asks
+whether Hammerspoon may control Safari.
+
+```js
+hs.spoons.use("TypeSafariURL", {
+    source: "cmsj/Spoons2",
+    hotkeys: { type: [["cmd", "alt", "ctrl", "shift"], "u"] },
+})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/TypeSafariURL.html) · [Source](TypeSafariURL.spoon2)
 
 ### URLDispatcher
 

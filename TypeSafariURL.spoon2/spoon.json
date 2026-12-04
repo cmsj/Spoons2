@@ -1,0 +1,6 @@
+{
+    "name": "TypeSafariURL",
+    "author": "Chris Jones",
+    "version": "1.0.0",
+    "description": "Types the URL of Safari's frontmost document as keystrokes."
+}
