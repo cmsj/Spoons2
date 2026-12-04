@@ -16,7 +16,8 @@
 
 const RADIUS = 12
 let cornerCanvases = []
-let screenWatcherSet = false
+let watchingScreens = false
+const onScreensChange = () => render()
 
 // `center` is the RADIUS x RADIUS box's INNER corner (opposite the physical screen
 // corner) — the punch-out circle sweeps outward from there, leaving a black sliver only
@@ -72,9 +73,9 @@ function render() {
  */
 function start() {
     render()
-    if (!screenWatcherSet) {
-        hs.screen.on('change', () => render())
-        screenWatcherSet = true
+    if (!watchingScreens) {
+        hs.screen.on('change', onScreensChange)
+        watchingScreens = true
     }
     console.log("[RoundedCorners] started")
     return module.exports
@@ -85,6 +86,11 @@ function start() {
  * @returns {Object} The Spoon, so calls can be chained
  */
 function stop() {
+    // Stop watching the screens, or the next change would draw the corners again
+    if (watchingScreens) {
+        hs.screen.off('change', onScreensChange)
+        watchingScreens = false
+    }
     cornerCanvases.forEach((c) => c.destroy())
     cornerCanvases = []
     console.log("[RoundedCorners] stopped")
