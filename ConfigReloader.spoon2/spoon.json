@@ -1,0 +1,6 @@
+{
+    "name": "ConfigReloader",
+    "author": "Chris Jones",
+    "version": "1.0.0",
+    "description": "Watches the Hammerspoon 2 config directory and reloads the config when its files change, with path filters, a debounce, and a guard against reload loops."
+}
