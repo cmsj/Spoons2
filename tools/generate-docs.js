@@ -15,7 +15,7 @@ const path = require("node:path")
 const { Marked } = require("marked")
 const hljs = require("highlight.js")
 const { ROOT, findSpoons, readSpoon, repositorySlug } = require("./lib/discover")
-const { analyseSource, addSourceToExample, LIFECYCLE } = require("./lib/extract")
+const { analyseSource, addSourceToExample, splitOverview, LIFECYCLE } = require("./lib/extract")
 
 const GUIDE = "https://www.hammerspoon.org/2/main/js/spoons-guide.html"
 const API = "https://www.hammerspoon.org/2/main/js/"
@@ -45,6 +45,20 @@ function md(text) {
 
 function mdInline(text) {
     return markdown.parseInline((text ?? "").replace(/\s*\n\s*/g, " "))
+}
+
+// Shifts Markdown headings so the biggest is an h2, like the page's other sections
+function promoteHeadings(text) {
+    let inFence = false
+    const lines = text.split("\n").map((line) => {
+        if (/^\s*(```|~~~)/.test(line)) inFence = !inFence
+        return { line, heading: !inFence && line.match(/^(#{1,6})\s/) }
+    })
+    const levels = lines.filter((l) => l.heading).map((l) => l.heading[1].length)
+    if (levels.length === 0) return text
+    const shift = Math.min(...levels) - 2
+    return lines.map(({ line, heading }) =>
+        heading ? "#".repeat(Math.min(6, Math.max(1, heading[1].length - shift))) + line.slice(heading[1].length) : line).join("\n")
 }
 
 function signature(member) {
@@ -134,14 +148,20 @@ function spoonPage({ spoon, analysis, spoons, repoName, slug }) {
     if (slug) meta.push(`<a href="https://github.com/${escapeHTML(slug)}/tree/HEAD/${spoon.relDir.split(path.sep).map(encodeURIComponent).join("/")}">Source</a>`)
     parts.push(`<p class="meta">${meta.join(" · ")}</p>`)
 
-    if (analysis?.header?.description) {
-        parts.push(`<section>${md(analysis.header.description)}</section>`)
+    // The overview's summary, then how to use it, then any reference material from the overview
+    const { summary, details } = splitOverview(analysis?.header?.description ?? "")
+    if (summary) {
+        parts.push(`<section>${md(summary)}</section>`)
     }
 
     const examples = analysis?.header?.examples ?? []
     if (examples.length > 0) {
         parts.push(`<h2 id="usage">Usage</h2>`)
         parts.push(highlight(examples.map((e) => addSourceToExample(e, spoon.name, slug)).join("\n\n")))
+    }
+
+    if (details) {
+        parts.push(`<section class="details">${md(promoteHeadings(details))}</section>`)
     }
 
     const settings = members.filter((m) => m.kind === "setting")

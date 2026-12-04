@@ -561,6 +561,24 @@ function analyseSource(text) {
 }
 
 /**
+ * Splits an overview at its first heading: the summary before it goes in the README, and the
+ * details from it on (reference material) only on the Spoon's docs page.
+ * @param {string} description
+ * @returns {{summary: string, details: string}}
+ */
+function splitOverview(description) {
+    const lines = description.split("\n")
+    let inFence = false
+    for (const [index, line] of lines.entries()) {
+        if (/^\s*(```|~~~)/.test(line)) inFence = !inFence
+        if (!inFence && /^#{1,6}\s/.test(line)) {
+            return { summary: lines.slice(0, index).join("\n").trim(), details: lines.slice(index).join("\n").trim() }
+        }
+    }
+    return { summary: description, details: "" }
+}
+
+/**
  * Adds `source: "owner/repo"` to each `hs.spoons.use("Name", {...})` in an example that doesn't
  * already say where to install from, so the examples in init.js stay repository-agnostic and
  * the ones in the README and docs can be copied and pasted.
@@ -595,5 +613,5 @@ function findClosingBrace(code, openIndex) {
 
 module.exports = {
     LIFECYCLE, RESERVED, BINDING_CALLBACKS,
-    parse, analyse, analyseSource, parseJSDoc, formatHotkey, addSourceToExample,
+    parse, analyse, analyseSource, parseJSDoc, formatHotkey, addSourceToExample, splitOverview,
 }
