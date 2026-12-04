@@ -2,5 +2,5 @@
     "name": "RoundedCorners",
     "author": "Chris Jones",
     "version": "2.0.2",
-    "description": "Masks the square physical corners of every screen with a true rounded-corner cutout (via hs.canvas path clipping), to mimic a rounded-corner display."
+    "description": "Rounds the corners of every screen."
 }

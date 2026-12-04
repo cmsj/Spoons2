@@ -1,36 +1,50 @@
-// SpeakerUnbrick — revives an audio device that falls silent after the Mac wakes from sleep.
-//
-// Some USB audio devices (e.g. AudioEngine A2+ speakers) sometimes produce no sound after the
-// Mac wakes up. Changing their sample rate, as you would in Audio MIDI Setup, brings them back.
-// This Spoon does that whenever the screen is unlocked: it switches the device to another of its
-// supported sample rates, waits a few seconds for it to settle, then switches it back to the rate
-// you want.
-//
-// Settings (set them directly, or with hs.spoons.use()'s config option, before start()):
-//   deviceName  - the device to fix. A string matches the name exactly; a RegExp matches any
-//                 device whose name it matches, for devices whose names vary slightly.
-//   sampleRate  - the sample rate, in Hz, the device should end up at (e.g. 48000)
-//   settleTime  - seconds to stay at the other rate before switching back (default 3)
-//   confirmTime - seconds to wait for the device to report the restored rate before treating
-//                 the switch back as failed (default 10)
-//
-// Usage:
-//   hs.spoons.use("SpeakerUnbrick", {
-//       source: "cmsj/Spoons2",
-//       config: { deviceName: /^AudioEngine A2\+/, sampleRate: 48000 },
-//       hotkeys: { unbrick: [["cmd", "alt", "ctrl"], "a"] },   // optional: to unbrick on demand too
-//       start: true,
-//   })
+/**
+ * Revives USB audio devices (such as AudioEngine A2+ speakers) that sometimes make no sound after
+ * the Mac wakes. Changing their sample rate, as you would in Audio MIDI Setup, brings them back.
+ * Whenever the screen is unlocked, this Spoon switches the device to another of its supported
+ * sample rates, waits a few seconds for it to settle, and switches it back to the rate you want.
+ * It can also be run on demand with the `unbrick` hotkey.
+ *
+ * @example
+ * hs.spoons.use("SpeakerUnbrick", {
+ *     config: { deviceName: /^AudioEngine A2\+/, sampleRate: 48000 },
+ *     hotkeys: { unbrick: [["cmd", "alt", "ctrl"], "a"] },   // optional: to unbrick on demand too
+ *     start: true,
+ * })
+ */
 
 const obj = {
-    /// The device to fix: a string (exact name) or a RegExp (matched against the name)
+    /**
+     * The device to fix. A string matches the name exactly; a RegExp matches any device whose
+     * name it matches, for devices whose names vary slightly. Required.
+     */
     deviceName: null,
-    /// The sample rate, in Hz, the device should end up at
+
+    /**
+     * The sample rate, in Hz, the device should end up at (e.g. 48000). Required.
+     * @type {number|null}
+     */
     sampleRate: null,
-    /// Seconds to stay at the other sample rate before switching back
+
+    /**
+     * Seconds to stay at the other sample rate before switching back.
+     * @type {number}
+     */
     settleTime: 3,
-    /// Seconds to wait for the device to report the restored rate before reporting a failure
+
+    /**
+     * Seconds to wait for the device to report the restored rate before treating the switch back
+     * as failed.
+     * @type {number}
+     */
     confirmTime: 10,
+
+    bindings: {
+        /** Bounces the device's sample rate now. */
+        unbrick: { pressed: () => unbrick(), message: "Reset the speakers' sample rate" },
+    },
+
+    start, stop, unbrick,
 }
 
 const LOG = "[SpeakerUnbrick]"
@@ -92,8 +106,11 @@ function restore(device) {
     if (!check()) confirmTimer = hs.timer.doEvery(CONFIRM_INTERVAL, check)
 }
 
-/// Bounces the device's sample rate now: switches to another supported rate, waits settleTime
-/// seconds, then switches to sampleRate. Called automatically on screen unlock once started.
+/**
+ * Bounces the device's sample rate now: switches to another supported rate, waits `settleTime`
+ * seconds, then switches to `sampleRate`. Once started, it's called whenever the screen is
+ * unlocked.
+ */
 function unbrick() {
     if (obj.deviceName === null || obj.deviceName === undefined || !obj.sampleRate) {
         console.error(`${LOG} deviceName and sampleRate must both be set`)
@@ -137,7 +154,11 @@ function onUnlock() {
     unbrick()
 }
 
-obj.start = function () {
+/**
+ * Starts bouncing the device's sample rate whenever the screen is unlocked.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
+function start() {
     if (started) return obj
     hs.power.on("screensDidUnlock", onUnlock)
     started = true
@@ -145,7 +166,12 @@ obj.start = function () {
     return obj
 }
 
-obj.stop = function () {
+/**
+ * Stops watching for the screen being unlocked, and puts the device back to `sampleRate` if it's
+ * part-way through a bounce.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
+function stop() {
     if (!started) return obj
     hs.power.off("screensDidUnlock", onUnlock)
     // Don't leave the device stranded at the other rate (no need to wait and confirm it, though)
@@ -157,11 +183,5 @@ obj.stop = function () {
     return obj
 }
 
-obj.unbrick = unbrick
-
-// Actions for bindHotkeys(), which hs.spoons.load() provides
-obj.bindings = {
-    unbrick: { pressed: () => unbrick(), message: "Reset the speakers' sample rate" },
-}
 
 module.exports = obj

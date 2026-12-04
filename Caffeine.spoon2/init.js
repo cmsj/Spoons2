@@ -1,12 +1,13 @@
-// Caffeine — ported from the v1 Spoon of the same name.
-// Toggles system-idle-sleep prevention from a menubar icon, backed by hs.power.
-//
-// Usage:
-//   hs.spoons.use("Caffeine", {
-//       source: "cmsj/Spoons2",
-//       hotkeys: { toggle: [["cmd", "alt", "ctrl"], "c"] },   // optional: clicking the icon toggles too
-//       start: true,
-//   })
+/**
+ * A menubar icon (a coffee cup) that toggles preventing the display from sleeping. Click it, or
+ * bind the `toggle` hotkey. Ported from the Hammerspoon v1 Spoon.
+ *
+ * @example
+ * hs.spoons.use("Caffeine", {
+ *     hotkeys: { toggle: [["cmd", "alt", "ctrl"], "c"] },   // optional: clicking the icon toggles too
+ *     start: true,
+ * })
+ */
 
 let menuItem = null
 let active = false
@@ -16,6 +17,10 @@ function render() {
     menuItem.setTooltip(active ? "Caffeine: sleep prevented" : "Caffeine: idle")
 }
 
+/**
+ * Prevents the display from sleeping, or allows it to again.
+ * @param {boolean} newState `true` to prevent display sleep, `false` to allow it
+ */
 function setState(newState) {
     if (newState === active) return
     if (newState) {
@@ -27,10 +32,17 @@ function setState(newState) {
     if (menuItem) render()
 }
 
+/**
+ * Prevents the display from sleeping if it's allowed to, or allows it to if it isn't.
+ */
 function toggle() {
     setState(!active)
 }
 
+/**
+ * Shows the menubar icon. Does nothing if it's already showing.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function start() {
     if (menuItem) return module.exports
     menuItem = hs.menubar.create(false)
@@ -40,6 +52,10 @@ function start() {
     return module.exports
 }
 
+/**
+ * Allows the display to sleep again, and removes the menubar icon.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function stop() {
     setState(false)
     if (menuItem) { menuItem.destroy(); menuItem = null }

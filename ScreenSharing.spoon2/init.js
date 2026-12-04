@@ -1,43 +1,73 @@
-// ScreenSharing — starts and stops a macOS Screen Sharing session to another Mac.
-//
-// Screen Sharing's AppleScript dictionary only has a command to open a vnc:// URL, so this Spoon
-// opens the URL itself and uses Accessibility to watch and drive the session window:
-//   - Connecting opens vnc://user@host?<mode options>. Including the username lets Screen Sharing
-//     find the password saved in the keychain, and the mode options skip the "Select Screen
-//     Sharing Type" prompt. Opening the URL while that host's session is already up just reuses
-//     its window.
-//   - A session window only contains an AXSharedScreen element once it's connected, so that's
-//     what tells a live session apart from its sign-in sheet. Once it appears, the window is made
-//     fullscreen (Screen Sharing has no setting to open sessions fullscreen).
-//   - Disconnecting closes the session window, or quits Screen Sharing if no other session is open.
-//
-// Settings (set them directly, or with hs.spoons.use()'s config option):
-//   host           - the Mac to connect to: an address or hostname, optionally with :port
-//   user           - the username to sign in as. Without it, Screen Sharing asks for the password.
-//   mode           - "highPerformance" (default) or "standard". High Performance gives the
-//                    session its own virtual display; standard mirrors the remote Mac's screen.
-//   fullscreen     - make the session window fullscreen when it connects (default true)
-//   connectTimeout - seconds to wait for the session to connect, including any time spent typing
-//                    a password, before giving up on making it fullscreen (default 60)
-//
-// Usage:
-//   hs.spoons.use("ScreenSharing", {
-//       source: "cmsj/Spoons2",
-//       config: { host: "other-mac.local", user: "me" },
-//       hotkeys: { toggle: [["cmd", "alt", "ctrl"], "s"] },
-//   })
+/**
+ * Starts and stops a macOS Screen Sharing session to another Mac with the `connect`,
+ * `disconnect` or `toggle` hotkeys. It uses the password saved in the keychain for the configured
+ * user, skips the "Select Screen Sharing Type" prompt (High Performance or Standard), and makes
+ * the session window fullscreen once it connects.
+ *
+ * ### How it works
+ *
+ * Screen Sharing's AppleScript dictionary can only open a `vnc://` URL, so this Spoon opens the
+ * URL itself and uses Accessibility to watch and drive the session window:
+ *
+ * - Connecting opens `vnc://user@host?<mode options>`. Including the username lets Screen Sharing
+ *   find the password saved in the keychain, and the mode options skip the "Select Screen Sharing
+ *   Type" prompt. Opening the URL while that host's session is already up just reuses its window.
+ * - A session window only contains an `AXSharedScreen` element once it's connected, so that's
+ *   what tells a live session apart from its sign-in sheet. Once it appears, the window is made
+ *   fullscreen (Screen Sharing has no setting to open sessions fullscreen).
+ * - Disconnecting closes the session window, or quits Screen Sharing if no other session is open.
+ *
+ * @example
+ * hs.spoons.use("ScreenSharing", {
+ *     config: { host: "other-mac.local", user: "me" },
+ *     hotkeys: { toggle: [["cmd", "alt", "ctrl"], "s"] },
+ * })
+ */
 
 const obj = {
-    /// The Mac to connect to: an address or hostname, optionally with :port
+    /**
+     * The Mac to connect to: an address or hostname, optionally with `:port`. Required.
+     * @type {string|null}
+     */
     host: null,
-    /// The username to sign in as, so Screen Sharing can use the password saved in the keychain
+
+    /**
+     * The username to sign in as, so Screen Sharing can use the password saved in the keychain.
+     * Without it, Screen Sharing asks for the password.
+     * @type {string|null}
+     */
     user: null,
-    /// "highPerformance" or "standard"
+
+    /**
+     * `"highPerformance"` or `"standard"`. High Performance gives the session its own virtual
+     * display; Standard mirrors the remote Mac's screen.
+     * @type {string}
+     */
     mode: "highPerformance",
-    /// Whether to make the session window fullscreen once it connects
+
+    /**
+     * Whether to make the session window fullscreen once it connects.
+     * @type {boolean}
+     */
     fullscreen: true,
-    /// Seconds to wait for the session to connect before giving up on it
+
+    /**
+     * Seconds to wait for the session to connect, including any time spent typing a password,
+     * before giving up on making it fullscreen.
+     * @type {number}
+     */
     connectTimeout: 60,
+
+    bindings: {
+        /** Starts a session, or brings its window forward if one is already open. */
+        connect: { pressed: () => connect(), message: "Start screen sharing" },
+        /** Ends the session. */
+        disconnect: { pressed: () => disconnect(), message: "Stop screen sharing" },
+        /** Ends the session if one is open (or connecting), and otherwise starts one. */
+        toggle: { pressed: () => toggle(), message: "Start or stop screen sharing" },
+    },
+
+    connect, disconnect, toggle, isConnected, stop,
 }
 
 const LOG = "[ScreenSharing]"
@@ -98,8 +128,11 @@ function present(win) {
     if (obj.fullscreen && !win.isFullscreen) win.isFullscreen = true
 }
 
-/// Starts a session to host, or brings its window forward if one is already open, and makes it
-/// fullscreen once it connects.
+/**
+ * Starts a session to `host`, or brings its window forward if one is already open, and makes it
+ * fullscreen once it connects.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function connect() {
     if (!obj.host) {
         console.error(`${LOG} host must be set`)
@@ -155,8 +188,11 @@ function connect() {
     return obj
 }
 
-/// Ends the session to host. Quits Screen Sharing if no other session is open, otherwise just
-/// closes this session's window.
+/**
+ * Ends the session to `host`. Quits Screen Sharing if no other session is open, and otherwise
+ * just closes this session's window.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function disconnect() {
     stopWaiting()
     const a = app()
@@ -179,33 +215,31 @@ function disconnect() {
     return obj
 }
 
-/// Whether a session to host is open. Only reliable for sessions this Spoon started, or when it's
-/// the only session open.
+/**
+ * Whether a session to `host` is open. Only reliable for sessions this Spoon started, or when
+ * it's the only session open.
+ * @returns {boolean} `true` if a session is open
+ */
 function isConnected() {
     return ourSession(sessionWindows()) !== null
 }
 
-/// Disconnects if a session to host is open (or connecting), otherwise connects.
+/**
+ * Disconnects if a session to `host` is open (or connecting), and otherwise connects.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function toggle() {
     if (waitTimer || isConnected()) return disconnect()
     return connect()
 }
 
-obj.connect = connect
-obj.disconnect = disconnect
-obj.toggle = toggle
-obj.isConnected = isConnected
-
-obj.stop = function () {
+/**
+ * Stops waiting for a session to connect. It doesn't end the session.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
+function stop() {
     stopWaiting()
     return obj
-}
-
-// Actions for bindHotkeys(), which hs.spoons.load() provides
-obj.bindings = {
-    connect: { pressed: () => connect(), message: "Start screen sharing" },
-    disconnect: { pressed: () => disconnect(), message: "Stop screen sharing" },
-    toggle: { pressed: () => toggle(), message: "Start or stop screen sharing" },
 }
 
 module.exports = obj

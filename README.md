@@ -12,36 +12,320 @@ Each example below uses hs.spoons.use() with source: "cmsj/Spoons2", so it downl
 
 | Spoon | Version | What it does |
 | --- | --- | --- |
-| [Example](#example) | 1.0.0 | Reminds you to take a break every so often. |
+| [Caffeine](#caffeine) | 1.1.0 | A menubar toggle for preventing display sleep. |
+| [ConfigReloader](#configreloader) | 1.0.0 | Reloads your config when its files change. |
+| [FocusBorder](#focusborder) | 1.0.1 | Draws a coloured border around the currently focused window, using hs.windowfilter and hs.canvas. |
+| [MouseCircle](#mousecircle) | 2.0.0 | Animated effect that shows where the mouse pointer is. |
+| [OTP](#otp) | 1.0.0 | Copies TOTP/HOTP one-time codes to the pasteboard. |
+| [RoundedCorners](#roundedcorners) | 2.0.2 | Rounds the corners of every screen. |
+| [ScreenSharing](#screensharing) | 1.0.0 | Starts and stops a Screen Sharing session to another Mac. |
+| [Seal](#seal) | 1.2.0 | Alfred-like keyword launcher. |
+| [SpeakerUnbrick](#speakerunbrick) | 1.0.1 | Wakes up audio devices that go silent after sleep. |
+| [Statuslets](#statuslets) | 1.0.0 | Small coloured status dots beside the Dock, each coloured by a command or function you supply. |
+| [StreamDeckPlugin](#streamdeckplugin) | 1.1.0 | Drives keys and dials in the Elgato Stream Deck app. |
+| [URLDispatcher](#urldispatcher) | 1.0.0 | Sends web links to different browsers by URL or app. |
 
-### Example
+### Caffeine
 
-Shows a reminder to take a break every so often.
-
-Once started, it shows an alert with `message` every `interval` minutes. The `remind` hotkey
-shows one straight away, and `toggle` starts or stops the reminders. When your config is
-reloaded, it remembers when the next reminder was due, so reloading doesn't restart the wait.
-
-This is the template's example Spoon. Copy it, rename it and make it your own: it has the
-parts most Spoons have (settings, hotkey actions, `start()`, `stop()` and `shutdown()`), laid
-out the way this repository's README, docs and lint tooling expect.
+A menubar icon (a coffee cup) that toggles preventing the display from sleeping. Click it, or
+bind the `toggle` hotkey. Ported from the Hammerspoon v1 Spoon.
 
 ```js
-hs.spoons.use("Example", {
-    source: "Hammerspoon/Spoons2Template",
-    hotkeys: "default",
-    start: true,
-})
-
-// or, configured:
-hs.spoons.use("Example", {
-    source: "Hammerspoon/Spoons2Template",
-    config: { message: "Stand up and stretch!", interval: 45 },
-    hotkeys: { remind: [["cmd", "alt", "ctrl"], "b"] },
+hs.spoons.use("Caffeine", {
+    source: "cmsj/Spoons2",
+    hotkeys: { toggle: [["cmd", "alt", "ctrl"], "c"] },   // optional: clicking the icon toggles too
     start: true,
 })
 ```
 
-[Documentation](https://www.hammerspoon.org/Spoons2Template/Example.html) · [Source](Example.spoon2) · Needs Hammerspoon 2 1.0.0-beta.5 or later
+[Documentation](https://cmsj.github.io/Spoons2/Caffeine.html) · [Source](Caffeine.spoon2)
+
+### ConfigReloader
+
+Watches the Hammerspoon 2 config directory (`hs.appinfo.configDir`), and reloads the config
+when files in it change. By default any `.js` file counts, except in hidden directories (such
+as `.git/`) and `node_modules/`. Changes are debounced, so a burst of writes causes one reload,
+and a loop guard stops a config that changes its own files from reloading forever. Wrap
+long-running writes, such as `hs.spoons.updateAll()`, in `whilePaused()` to get a single
+reload at the end.
+
+```js
+hs.spoons.use("ConfigReloader", { source: "cmsj/Spoons2", start: true })
+
+// or, configured:
+hs.spoons.use("ConfigReloader", {
+    source: "cmsj/Spoons2",
+    config: { ignore: [/(^|\/)\./, /^scratch\//], debounce: 3 },
+    start: true,
+})
+
+// Install updates without reloading after each Spoon
+hs.spoons.ConfigReloader.whilePaused(() => hs.spoons.updateAll())
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/ConfigReloader.html) · [Source](ConfigReloader.spoon2)
+
+### FocusBorder
+
+Draws a border round the focused window, and follows it as it moves, is focused, minimised or
+closed. The border is click-through, shows on every Space, and is hidden for fullscreen
+windows. Its `color`, `width` and corner `radius` can be configured.
+
+```js
+hs.spoons.use("FocusBorder", { source: "cmsj/Spoons2", start: true })
+
+// or, configured:
+hs.spoons.use("FocusBorder", {
+    source: "cmsj/Spoons2",
+    config: { color: "#FF8800", width: 6 },
+    start: true,
+})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/FocusBorder.html) · [Source](FocusBorder.spoon2)
+
+### MouseCircle
+
+Finds the mouse pointer across every monitor when you press the `show` hotkey: the desktop dims
+around a spotlight on the pointer, coloured rings sweep in from the edges and land on it, and a
+shockwave pulses out. It draws above fullscreen apps and follows the pointer while it plays.
+The ring colours, dimming and sizes can be configured.
+
+```js
+hs.spoons.use("MouseCircle", {
+    source: "cmsj/Spoons2",
+    hotkeys: { show: [["cmd", "alt", "ctrl"], "m"] },
+})
+
+// or, configured:
+hs.spoons.use("MouseCircle", {
+    source: "cmsj/Spoons2",
+    config: { colors: ["#FF2D95", "#00E5FF", "#FFD60A"] },
+    hotkeys: { show: [["cmd", "alt", "ctrl"], "m"] },
+})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/MouseCircle.html) · [Source](MouseCircle.spoon2)
+
+### OTP
+
+Copies one-time codes (TOTP, RFC 6238, and HOTP, RFC 4226) to the pasteboard with the `copy`
+hotkey, showing a chooser when more than one code is set up. Optionally shows an alert, and
+clears the code from the pasteboard after a while.
+
+Each code's secret is kept in the keychain, under the service "OTP" and an account named after
+the code, so it never has to appear in your config. Everything else about a code (its type,
+digits, period and algorithm) is in the `codes` setting.
+
+Store each code's secret once, from the Console, with `setSecret()`. The secret is either the
+base32 text a site shows alongside its QR code (spaces, dashes and lowercase are fine), or the
+QR code's `otpauth://` URI (Google's Key Uri Format). A URI's type, digits, period, algorithm
+and counter are used for any of those the code's config doesn't give, and its issuer and
+account are shown in the chooser.
+
+```js
+hs.spoons.use("OTP", {
+    source: "cmsj/Spoons2",
+    config: {
+        codes: [
+            { name: "GitHub" },
+            { name: "AWS", subText: "root account" },
+            { name: "VPN", type: "hotp", digits: 8 },
+        ],
+    },
+    hotkeys: { copy: [["cmd", "alt", "ctrl"], "o"] },
+})
+
+// Store each code's secret once, from the Console
+hs.spoons.OTP.setSecret("GitHub", "JBSW Y3DP EHPK 3PXP")
+hs.spoons.OTP.setSecret("AWS", "otpauth://totp/AWS:me?secret=JBSWY3DPEHPK3PXP&issuer=AWS")
+hs.spoons.OTP.setSecret("Bank", "...", { requireUserPresence: true })   // Touch ID each time
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/OTP.html) · [Source](OTP.spoon2)
+
+### RoundedCorners
+
+Masks the square corners of every screen with a small black rounded cutout, so they look like a
+rounded-corner display. The overlays are click-through, show on every Space (including over
+fullscreen apps), and are redrawn when screens change. Ported from the Hammerspoon v1 Spoon.
+
+```js
+hs.spoons.use("RoundedCorners", { source: "cmsj/Spoons2", start: true })
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/RoundedCorners.html) · [Source](RoundedCorners.spoon2)
+
+### ScreenSharing
+
+Starts and stops a macOS Screen Sharing session to another Mac with the `connect`,
+`disconnect` or `toggle` hotkeys. It uses the password saved in the keychain for the configured
+user, skips the "Select Screen Sharing Type" prompt (High Performance or Standard), and makes
+the session window fullscreen once it connects.
+
+```js
+hs.spoons.use("ScreenSharing", {
+    source: "cmsj/Spoons2",
+    config: { host: "other-mac.local", user: "me" },
+    hotkeys: { toggle: [["cmd", "alt", "ctrl"], "s"] },
+})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/ScreenSharing.html) · [Source](ScreenSharing.spoon2)
+
+### Seal
+
+An Alfred-like launcher built on `hs.chooser`, where the first word you type picks what to
+search. Each feature is a plugin in `Seal.spoon2/plugins/`, and only the ones you list in
+`plugins` are loaded. You can add your own plugins in `<config dir>/seal_plugins`. Ported from
+the Hammerspoon v1 Spoon.
+
+| Plugin | Keyword | What it does |
+| --- | --- | --- |
+| `apps` | *(none)* | Launches or focuses applications (on by default) |
+| `calc` | *(none)* | Live calculator with functions, constants and hex/binary/octal numbers; choosing the result copies it (on by default) |
+| `pasteboard` | `pb` | Searchable clipboard history, saved to disk, skipping entries that password managers mark as secret |
+| `filesearch` | `file` | Spotlight file name search under your home directory |
+| `vpn` | `vpn` | Lists and connects the VPN services macOS knows about |
+| `screencapture` | `cap` | Takes a screenshot of a selection or the full screen to the clipboard |
+| `useractions` | your own | Opens a URL with your query filled in, e.g. `g <text>` for a web search |
+
+Plugin settings are prefixed with the plugin's name and an underscore: every setting whose key
+starts with that is passed to the plugin without the prefix, so `pasteboard_historySize`
+reaches the pasteboard plugin as `historySize`. See the top of each file in `plugins/` for the
+settings it takes. Settings are read when `start()` loads the plugins, so changes made later
+take effect the next time `start()` is called (after `stop()`).
+
+v2's `hs.chooser` has no toolbar, so v1's toolbar (whose only feature was a "hide toolbar"
+button) is gone.
+
+```js
+hs.spoons.use("Seal", {
+    source: "cmsj/Spoons2",
+    hotkeys: { toggle: [["cmd"], "space"] },
+    start: true,
+})
+
+// or, with every bundled plugin (keyword plugins first, so their keywords win):
+hs.spoons.use("Seal", {
+    source: "cmsj/Spoons2",
+    config: {
+        plugins: ["pasteboard", "filesearch", "vpn", "screencapture", "useractions", "calc", "apps"],
+        pasteboard_historySize: 500,
+        useractions_actions: {
+            "Google": { keyword: "g", url: "https://www.google.com/search?q=${query}" },
+            "Wikipedia": { keyword: "wp", url: "https://en.wikipedia.org/wiki/Special:Search?search=${query}" },
+        },
+    },
+    hotkeys: { toggle: [["cmd"], "space"] },
+    start: true,
+})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/Seal.html) · [Source](Seal.spoon2)
+
+### SpeakerUnbrick
+
+Revives USB audio devices (such as AudioEngine A2+ speakers) that sometimes make no sound after
+the Mac wakes. Changing their sample rate, as you would in Audio MIDI Setup, brings them back.
+Whenever the screen is unlocked, this Spoon switches the device to another of its supported
+sample rates, waits a few seconds for it to settle, and switches it back to the rate you want.
+It can also be run on demand with the `unbrick` hotkey.
+
+```js
+hs.spoons.use("SpeakerUnbrick", {
+    source: "cmsj/Spoons2",
+    config: { deviceName: /^AudioEngine A2\+/, sampleRate: 48000 },
+    hotkeys: { unbrick: [["cmd", "alt", "ctrl"], "a"] },   // optional: to unbrick on demand too
+    start: true,
+})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/SpeakerUnbrick.html) · [Source](SpeakerUnbrick.spoon2)
+
+### Statuslets
+
+Small coloured status dots, with labels, in the bottom-right corner of the primary screen beside
+the Dock. Each one is coloured by a check you supply: a command (exit code 0 is green, anything
+else red) or a function, run on its own interval. They're laid out in columns so they never get
+taller than the Dock, and they show on every Space except fullscreen ones. Ported from the v1
+`statuslets.lua` config.
+
+```js
+hs.spoons.use("Statuslets", {
+    source: "cmsj/Spoons2",
+    config: {
+        statuslets: [
+            // Green while 1.1.1.1 answers a ping, checked every minute
+            { name: "Internet", command: "/sbin/ping", args: ["-c", "1", "-t", "5", "1.1.1.1"], interval: 60 },
+            // Green above 20% battery, and red below
+            { name: "Battery", check: () => hs.power.percentage > 20 },
+        ],
+    },
+    start: true,
+})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/Statuslets.html) · [Source](Statuslets.spoon2)
+
+### StreamDeckPlugin
+
+Connects your config to keys and dials in the Elgato Stream Deck app, through the
+"Hammerspoon 2" Stream Deck plugin. Unlike `hs.streamdeck`, which drives the hardware itself
+(so the Elgato app can't run at the same time), it works alongside the Elgato app: you place
+"Hammerspoon Key" and "Hammerspoon Dial" actions in your normal profiles, pages, folders and
+multi-actions, and give each one a name in its settings. Your config then sets their images,
+titles, rings and dial feedback by that name, and reacts to presses, turns and touches. One name
+can be given to several keys (on different pages or devices, say), and they all show the same
+thing and send the same events.
+
+The plugin connects to this Spoon over a Unix domain socket, and reconnects within a second or
+so whenever the Spoon starts listening again, e.g. after a config reload. The Spoon remembers
+what each name should show, and puts it back whenever a key reappears (after a page or profile
+switch, say), so you only need to set things when they change. Anything set before the plugin
+connects, or while it's disconnected, is sent when it connects.
+
+```js
+// Once the Stream Deck plugin is installed:
+hs.spoons.use("StreamDeckPlugin", { source: "cmsj/Spoons2", start: true, fn: (deck) => {
+    const mute = deck.key("mute")
+    mute.on("down", () => toggleMute())
+    mute.setTitle("Live")
+    mute.setImage(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144">
+        <rect width="144" height="144" fill="#c00"/></svg>`)
+
+    const volume = deck.dial("volume")
+    volume.on("rotate", (ev) => adjustVolume(ev.ticks))
+    volume.setFeedback({ title: "Volume", value: "42%", indicator: 42 })
+}})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/StreamDeckPlugin.html) · [Source](StreamDeckPlugin.spoon2)
+
+### URLDispatcher
+
+With Hammerspoon 2 set as the default web browser, sends each `http`/`https` link to a different
+browser or app, chosen by a pattern on the URL or by the app the link was opened from. Ported
+from the Hammerspoon v1 Spoon.
+
+Each link is checked against `urlPatterns` first, then (by the name of the app it came from)
+against `appPatterns`, and the first match's handler is called with the URL. If nothing
+matches, the URL is opened with the `defaultHandler` app, or with the system default if there
+isn't one. Set them all with `configure()`.
+
+```js
+const inChrome = (url) => hs.urlevent.openURLWithBundle(url, "com.google.Chrome")
+hs.spoons.use("URLDispatcher", {
+    source: "cmsj/Spoons2",
+    fn: (dispatcher) => dispatcher.configure({
+        urlPatterns: [{ regex: /^https:\/\/meet\.google\.com\//, handler: inChrome }],
+        appPatterns: [{ appName: "Slack", handler: inChrome }],
+        defaultHandler: "com.apple.Safari",
+    }),
+    start: true,
+})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/URLDispatcher.html) · [Source](URLDispatcher.spoon2)
 
 <!-- END SPOONS -->

@@ -1,23 +1,19 @@
-// RoundedCorners — ported from the v1 Spoon of the same name, using hs.canvas.
-//
-// v1 drew a true rounded-rect mask using hs.canvas path clipping: a small canvas sits
-// over each physical screen corner, with a circle punching a hole out of an opaque
-// rectangle via the build/clip/reversePath technique (nonZero winding cancellation).
-// hs.ui (the SwiftUI-based v2 UI module) has no path/clip API, so an earlier port of
-// this Spoon had to approximate the effect with a plain circle straddling each corner —
-// visually similar, but not a pixel-accurate rounded corner, and unable to click through.
-//
-// hs.canvas (added to v2 specifically to close this kind of gap) supports the same
-// build/clip/reversePath pipeline v1 used, so this port restores the original technique
-// exactly: the circle is centered on the box's INNER corner (the corner facing the
-// screen's center, opposite the physical corner) with radius equal to the box size —
-// everything within that circle is punched transparent, leaving only a thin curved
-// sliver over the true screen corner still filled black.
-//
-// The corners are redrawn whenever the screens change. Their radius is fixed (RADIUS, below).
-//
-// Usage:
-//   hs.spoons.use("RoundedCorners", { source: "cmsj/Spoons2", start: true })
+/**
+ * Masks the square corners of every screen with a small black rounded cutout, so they look like a
+ * rounded-corner display. The overlays are click-through, show on every Space (including over
+ * fullscreen apps), and are redrawn when screens change. Ported from the Hammerspoon v1 Spoon.
+ *
+ * ### How it works
+ *
+ * Like v1, it uses `hs.canvas` path clipping: a small canvas sits over each physical screen
+ * corner, with a circle centred on the canvas's inner corner punching a hole out of an opaque
+ * rectangle (`build`, `clip` and `reversePath`), which leaves only a thin curved sliver over the
+ * true screen corner. The corners' radius is fixed at 12 points.
+ *
+ * @example
+ * hs.spoons.use("RoundedCorners", { start: true })
+ */
+
 const RADIUS = 12
 let cornerCanvases = []
 let screenWatcherSet = false
@@ -52,6 +48,10 @@ function makeCorner(boxX, boxY, center) {
         .show()
 }
 
+/**
+ * Redraws the corners on every screen. `start()` calls it, and it's called again whenever the
+ * screens change.
+ */
 function render() {
     cornerCanvases.forEach((c) => c.destroy())
     cornerCanvases = []
@@ -66,6 +66,10 @@ function render() {
     }
 }
 
+/**
+ * Draws the corners, and redraws them whenever the screens change.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function start() {
     render()
     if (!screenWatcherSet) {
@@ -76,6 +80,10 @@ function start() {
     return module.exports
 }
 
+/**
+ * Removes the corners.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function stop() {
     cornerCanvases.forEach((c) => c.destroy())
     cornerCanvases = []

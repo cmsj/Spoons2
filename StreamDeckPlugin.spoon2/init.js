@@ -1,111 +1,104 @@
-// StreamDeckPlugin — connects your config to keys and dials in the Elgato Stream Deck app, through
-// the "Hammerspoon 2" Stream Deck plugin.
-//
-// Unlike hs.streamdeck, which drives the hardware itself (so the Elgato app can't run at the same
-// time), this works alongside the Elgato app: you place "Hammerspoon Key" and "Hammerspoon Dial"
-// actions in your normal profiles, pages, folders and multi-actions, and give each one a name in its
-// settings. Your config refers to them by that name. One name can be given to several keys (on
-// different pages or devices, say), and they all show the same thing and send the same events.
-//
-// Usage (once the Stream Deck plugin is installed):
-//   hs.spoons.use("StreamDeckPlugin", { source: "cmsj/Spoons2", start: true, fn: (deck) => {
-//       const mute = deck.key("mute")
-//       mute.on("down", () => toggleMute())
-//       mute.setTitle("Live")
-//       mute.setImage(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144">
-//           <rect width="144" height="144" fill="#c00"/></svg>`)
-//
-//       const volume = deck.dial("volume")
-//       volume.on("rotate", (ev) => adjustVolume(ev.ticks))
-//       volume.setFeedback({ title: "Volume", value: "42%", indicator: 42 })
-//   }})
-//
-// The plugin connects to this Spoon over a Unix domain socket (see SOCKET_PATH below), and
-// reconnects within a second or so whenever the Spoon starts listening again, e.g. after a config
-// reload. It remembers what each name should show, and puts it back whenever a key reappears (after
-// a page or profile switch, say), so you only need to set things when they change. Anything set
-// before the plugin connects, or while it's disconnected, is sent when it connects.
-//
-// Settings (set them directly, or with hs.spoons.use()'s config option, before start()):
-//   debug         Log every message to and from the plugin to the Console, at Debug level. Default: false
-//   ringColor     The colour of a key's ring (see setRing()) when it doesn't give its own, in any form
-//                 hs.canvas takes: a hex string ("#rrggbb" or "#rrggbbaa"), an HSColor, or an object
-//                 such as { red, green, blue, alpha } (not a CSS colour name). Default: "#34c759" (green)
-//   ringWidth     The width of a key's ring, in pixels of the 144x144 key, when it doesn't give its
-//                 own. Default: 10
-//
-// Methods:
-//   start(), stop()   Start and stop listening for the plugin.
-//   key(name), dial(name), control(name)
-//                     The control for every key or dial with this name (all three return the same
-//                     object; key() and dial() just read better). Its methods are below.
-//   instance(id)      A control for one placed key or dial, by its id (see "Instances" below). What's
-//                     set on it takes precedence over what's set on its name.
-//   instances(name?)  The instances that are visible now, optionally only those with this name.
-//   devices()         The Stream Deck devices the Elgato app knows about.
-//   isConnected()     Whether the plugin is connected.
-//   on(event, fn), off(event, fn?)
-//                     Listen for events from every key and dial, and for the connection and devices
-//                     coming and going (see "Events" below).
-//
-// A control's methods (each returns the control, so calls can be chained):
-//   setImage(image)   An HSImage, SVG markup (a string starting "<svg"), a data: URL, or the absolute
-//                     path of an image file. Keys are 144x144 pixels; larger HSImages are scaled down.
-//                     null puts back the image chosen in the Elgato app.
-//   setTitle(title)   The title drawn over the image. null puts back the title from the Elgato app.
-//   setRing(ring)     Keys only: draw a ring round the edge of the key, on top of its image, e.g. to
-//                     show that something is on. true uses ringColor and ringWidth; a colour (as for
-//                     ringColor) or { color, width } overrides them. null or false removes it.
-//                     The ring is composited onto whatever setImage() was given, so an image whose
-//                     edges matter should leave a margin for it. Without an image, the ring is drawn
-//                     on a blank key, replacing the image chosen in the Elgato app.
-//   setState(state)   Keys only: 0 or 1. The Elgato app lets users choose an image for each state.
-//   setFeedback(obj)  Dials only: values for the items of the touch strip's layout, merged into
-//                     what's already shown. The default layout ($B1) has `title`, `icon`, `value`
-//                     and `indicator` (0-100). Images (an HSImage, SVG, data: URL, or a file path
-//                     for `icon`) work as for setImage(). null clears everything set so far.
-//   setLayout(layout) Dials only: one of Elgato's built-in layouts ("$X1", "$A0", "$A1", "$B1",
-//                     "$B2", "$C1") or the path of a custom layout JSON file. null goes back to $B1.
-//   setTriggerDescription({ rotate, push, touch, longTouch })
-//                     Dials only: what the Elgato app says each gesture does.
-//   showAlert(), showOk()
-//                     Briefly show a warning triangle or (keys only) a tick.
-//   on(event, fn), off(event, fn?)
-//                     Listen for this control's events: "down", "up" (key or dial pressed and
-//                     released), "rotate" (ev.ticks, ev.pressed), "touch" (ev.position, ev.hold),
-//                     "appear", "disappear".
-//
-// Events (a control's events are also emitted by the Spoon, for every key and dial):
-//   "down", "up", "rotate", "touch"   As for a control.
-//   "appear"       A key or dial became visible: it was placed, or its page, folder or profile was
-//                  shown, or its device was connected. When the plugin connects, there's one for
-//                  every visible key and dial, with ev.initial set to true. ev.renamed is true when
-//                  it's because the key's name was changed to this one.
-//   "disappear"    The opposite: removed, or its page hidden, or ev.renamed if renamed away.
-//                  The Elgato app doesn't tell plugins whether a key was deleted or just hidden.
-//   "rename"       A key's name was changed in the Elgato app (ev.oldName, ev.name).
-//   "connect", "disconnect"           The plugin connected or disconnected.
-//   "deviceConnected", "deviceDisconnected", "deviceChanged"   With ev.device.
-//   "error"        Something went wrong in the plugin, or the two speak different protocol
-//                  versions (ev.message).
-//
-// Every key or dial event has:
-//   name          The name it was given in the Elgato app ("" if it hasn't been given one yet)
-//   id            The Elgato app's id for this placed key or dial (see "Instances")
-//   instance      Its instance (see below)
-//   control       The control for its name, or null if it hasn't got one
-//   state         Keys: the state it's now in. userDesiredState: in a multi-action, the state the
-//                 user chose for this step.
-//
-// Instances: each placed key or dial that's currently visible is an instance, with:
-//   id                 Stays the same while it stays where it is, including across restarts; it
-//                      changes if it's deleted and placed again, moved, or copied
-//   kind               "key" or "dial"
-//   name               Its name, or "" if it hasn't been given one
-//   device             The device it's on: { id, name, type, typeName, size: { rows, columns }, connected }
-//   coordinates        { row, column } on the device, or undefined inside a multi-action
-//   isInMultiAction    Whether it's a step in a multi-action
-//   state              Keys only: 0 or 1
+/**
+ * Connects your config to keys and dials in the Elgato Stream Deck app, through the
+ * "Hammerspoon 2" Stream Deck plugin. Unlike `hs.streamdeck`, which drives the hardware itself
+ * (so the Elgato app can't run at the same time), it works alongside the Elgato app: you place
+ * "Hammerspoon Key" and "Hammerspoon Dial" actions in your normal profiles, pages, folders and
+ * multi-actions, and give each one a name in its settings. Your config then sets their images,
+ * titles, rings and dial feedback by that name, and reacts to presses, turns and touches. One name
+ * can be given to several keys (on different pages or devices, say), and they all show the same
+ * thing and send the same events.
+ *
+ * The plugin connects to this Spoon over a Unix domain socket, and reconnects within a second or
+ * so whenever the Spoon starts listening again, e.g. after a config reload. The Spoon remembers
+ * what each name should show, and puts it back whenever a key reappears (after a page or profile
+ * switch, say), so you only need to set things when they change. Anything set before the plugin
+ * connects, or while it's disconnected, is sent when it connects.
+ *
+ * ### Controls
+ *
+ * `key(name)`, `dial(name)` and `control(name)` return a control for every key or dial with that
+ * name, and `instance(id)` one for a single placed key or dial. A control's methods each return
+ * the control, so calls can be chained:
+ *
+ * - `setImage(image)`: an HSImage, SVG markup (a string starting `<svg`), a `data:` URL, or the
+ *   absolute path of an image file. Keys are 144x144 pixels; larger HSImages are scaled down.
+ *   `null` puts back the image chosen in the Elgato app.
+ * - `setTitle(title)`: the title drawn over the image. `null` puts back the title from the
+ *   Elgato app.
+ * - `setRing(ring)`: keys only. Draws a ring round the edge of the key, on top of its image, e.g.
+ *   to show that something is on. `true` uses `ringColor` and `ringWidth`; a colour (as for
+ *   `ringColor`) or `{ color, width }` overrides them. `null` or `false` removes it. The ring is
+ *   composited onto whatever `setImage()` was given, so an image whose edges matter should leave a
+ *   margin for it. Without an image, the ring is drawn on a blank key, replacing the image chosen
+ *   in the Elgato app.
+ * - `setState(state)`: keys only: 0 or 1. The Elgato app lets users choose an image for each
+ *   state.
+ * - `setFeedback(obj)`: dials only. Values for the items of the touch strip's layout, merged into
+ *   what's already shown. The default layout (`$B1`) has `title`, `icon`, `value` and `indicator`
+ *   (0-100). Images (an HSImage, SVG, `data:` URL, or a file path for `icon`) work as for
+ *   `setImage()`. `null` clears everything set so far.
+ * - `setLayout(layout)`: dials only. One of Elgato's built-in layouts (`$X1`, `$A0`, `$A1`,
+ *   `$B1`, `$B2`, `$C1`) or the path of a custom layout JSON file. `null` goes back to `$B1`.
+ * - `setTriggerDescription({ rotate, push, touch, longTouch })`: dials only. What the Elgato app
+ *   says each gesture does.
+ * - `showAlert()`, `showOk()`: briefly show a warning triangle or (keys only) a tick.
+ * - `on(event, fn)`, `off(event, fn?)`: listen for this control's events: `down`, `up` (key or
+ *   dial pressed and released), `rotate` (`ev.ticks`, `ev.pressed`), `touch` (`ev.position`,
+ *   `ev.hold`), `appear` and `disappear`.
+ *
+ * ### Events
+ *
+ * A control's events are also emitted by the Spoon, for every key and dial:
+ *
+ * - `down`, `up`, `rotate`, `touch`: as for a control.
+ * - `appear`: a key or dial became visible: it was placed, or its page, folder or profile was
+ *   shown, or its device was connected. When the plugin connects, there's one for every visible
+ *   key and dial, with `ev.initial` set to `true`. `ev.renamed` is `true` when it's because the
+ *   key's name was changed to this one.
+ * - `disappear`: the opposite: removed, or its page hidden, or `ev.renamed` if renamed away. The
+ *   Elgato app doesn't tell plugins whether a key was deleted or just hidden.
+ * - `rename`: a key's name was changed in the Elgato app (`ev.oldName`, `ev.name`).
+ * - `connect`, `disconnect`: the plugin connected or disconnected.
+ * - `deviceConnected`, `deviceDisconnected`, `deviceChanged`: with `ev.device`.
+ * - `error`: something went wrong in the plugin, or the two speak different protocol versions
+ *   (`ev.message`).
+ *
+ * Every key or dial event has:
+ *
+ * - `name`: the name it was given in the Elgato app (`""` if it hasn't been given one yet)
+ * - `id`: the Elgato app's id for this placed key or dial
+ * - `instance`: its instance (see below)
+ * - `control`: the control for its name, or `null` if it hasn't got one
+ * - `state`: keys only: the state it's now in. `userDesiredState`: in a multi-action, the state
+ *   the user chose for this step.
+ *
+ * ### Instances
+ *
+ * Each placed key or dial that's currently visible is an instance, with:
+ *
+ * - `id`: stays the same while it stays where it is, including across restarts. It changes if
+ *   it's deleted and placed again, moved, or copied.
+ * - `kind`: `"key"` or `"dial"`
+ * - `name`: its name, or `""` if it hasn't been given one
+ * - `device`: the device it's on: `{ id, name, type, typeName, size: { rows, columns }, connected }`
+ * - `coordinates`: `{ row, column }` on the device, or `undefined` inside a multi-action
+ * - `isInMultiAction`: whether it's a step in a multi-action
+ * - `state`: keys only: 0 or 1
+ *
+ * @example
+ * // Once the Stream Deck plugin is installed:
+ * hs.spoons.use("StreamDeckPlugin", { start: true, fn: (deck) => {
+ *     const mute = deck.key("mute")
+ *     mute.on("down", () => toggleMute())
+ *     mute.setTitle("Live")
+ *     mute.setImage(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144">
+ *         <rect width="144" height="144" fill="#c00"/></svg>`)
+ *
+ *     const volume = deck.dial("volume")
+ *     volume.on("rotate", (ev) => adjustVolume(ev.ticks))
+ *     volume.setFeedback({ title: "Volume", value: "42%", indicator: 42 })
+ * }})
+ */
 
 const PROTOCOL_VERSION = 1
 const SOCKET_DIR = "Library/Application Support/Hammerspoon2"
@@ -128,17 +121,92 @@ const devices = new Map()    // id -> device
 const handlers = new Map()   // event -> [fn]
 
 const deck = module.exports = {
+    /**
+     * Whether to log every message to and from the plugin to the Console, at Debug level.
+     * @type {boolean}
+     */
     debug: false,
+
+    /**
+     * The colour of a key's ring (see `setRing()`) when it doesn't give its own, in any form
+     * `hs.canvas` takes: a hex string (`"#rrggbb"` or `"#rrggbbaa"`), an HSColor, or an object such
+     * as `{ red, green, blue, alpha }` (not a CSS colour name).
+     * @type {string|Object}
+     */
     ringColor: "#34c759",
+
+    /**
+     * The width of a key's ring, in pixels of the 144x144 key, when it doesn't give its own.
+     * @type {number}
+     */
     ringWidth: 10,
 
     start, stop,
-    key: control, dial: control, control,
+
+    /**
+     * The control for every key with this name. The same as `control()`.
+     * @param {string} name The name given to the keys in the Elgato app
+     * @returns {Object} The control
+     */
+    key: control,
+
+    /**
+     * The control for every dial with this name. The same as `control()`.
+     * @param {string} name The name given to the dials in the Elgato app
+     * @returns {Object} The control
+     */
+    dial: control,
+
+    /**
+     * The control for every key or dial with this name. See "Controls" above for its methods.
+     * @param {string} name The name given to the keys or dials in the Elgato app
+     * @returns {Object} The control
+     */
+    control,
+
+    /**
+     * A control for one placed key or dial. What's set on it takes precedence over what's set on
+     * its name.
+     * @param {string} id The instance's `id` (see "Instances" above)
+     * @returns {Object} The control
+     */
     instance: controlForId,
+
+    /**
+     * The keys and dials that are visible now.
+     * @param {string} [name] Only list those with this name
+     * @returns {Object[]} The instances (see "Instances" above)
+     */
     instances: listInstances,
+
+    /**
+     * The Stream Deck devices the Elgato app knows about.
+     * @returns {Object[]} The devices: `{ id, name, type, typeName, size: { rows, columns }, connected }`
+     */
     devices: () => [...devices.values()],
+
+    /**
+     * Whether the plugin is connected.
+     * @returns {boolean} `true` if it's connected
+     */
     isConnected: () => connection !== null,
+
+    /**
+     * Listens for an event from every key and dial, or for the connection and devices coming and
+     * going. See "Events" above.
+     * @param {string} event The event's name
+     * @param {Function} fn Called with the event
+     * @returns {Object} The Spoon, so calls can be chained
+     */
     on: (event, fn) => { addHandler(handlers, event, fn); return deck },
+
+    /**
+     * Stops listening for an event.
+     * @param {string} event The event's name
+     * @param {Function} [fn] The function to remove. Without it, every function listening for the
+     *   event is removed.
+     * @returns {Object} The Spoon, so calls can be chained
+     */
     off: (event, fn) => { removeHandler(handlers, event, fn); return deck }
 }
 
@@ -588,6 +656,10 @@ function onSocketEvent(event, sock, data) {
     }
 }
 
+/**
+ * Starts listening for the plugin to connect. Does nothing if it's already listening.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function start() {
     if (listener) return deck
     const dir = `${hs.fs.homeDirectory().replace(/\/$/, "")}/${SOCKET_DIR}`
@@ -600,6 +672,10 @@ function start() {
     return deck
 }
 
+/**
+ * Stops listening, which disconnects the plugin. It reconnects when `start()` is called again.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function stop() {
     const sock = listener
     listener = null

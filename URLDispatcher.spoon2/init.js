@@ -1,26 +1,24 @@
-// URLDispatcher — ported from the v1 Spoon of the same name.
-//
-// v1's URLDispatcher also supported a `default_handler` used whenever nothing matched, and
-// opened plain (non-matching) URLs there instead of leaving them to the system default. This
-// port keeps that behavior: if nothing matches, and a defaultHandler is configured, the URL is
-// opened with it explicitly rather than falling through.
-//
-// It only receives links when Hammerspoon 2 is the default web browser. Each link is checked
-// against urlPatterns first, then (by the name of the app it came from) against appPatterns; the
-// first match's handler is called with the URL. If nothing matches, the URL is opened with the
-// defaultHandler app (a bundle ID), or with the system default if there isn't one.
-//
-// Usage:
-//   const inChrome = (url) => hs.urlevent.openURLWithBundle(url, "com.google.Chrome")
-//   hs.spoons.use("URLDispatcher", {
-//       source: "cmsj/Spoons2",
-//       fn: (dispatcher) => dispatcher.configure({
-//           urlPatterns: [{ regex: /^https:\/\/meet\.google\.com\//, handler: inChrome }],
-//           appPatterns: [{ appName: "Slack", handler: inChrome }],
-//           defaultHandler: "com.apple.Safari",
-//       }),
-//       start: true,
-//   })
+/**
+ * With Hammerspoon 2 set as the default web browser, sends each `http`/`https` link to a different
+ * browser or app, chosen by a pattern on the URL or by the app the link was opened from. Ported
+ * from the Hammerspoon v1 Spoon.
+ *
+ * Each link is checked against `urlPatterns` first, then (by the name of the app it came from)
+ * against `appPatterns`, and the first match's handler is called with the URL. If nothing
+ * matches, the URL is opened with the `defaultHandler` app, or with the system default if there
+ * isn't one. Set them all with `configure()`.
+ *
+ * @example
+ * const inChrome = (url) => hs.urlevent.openURLWithBundle(url, "com.google.Chrome")
+ * hs.spoons.use("URLDispatcher", {
+ *     fn: (dispatcher) => dispatcher.configure({
+ *         urlPatterns: [{ regex: /^https:\/\/meet\.google\.com\//, handler: inChrome }],
+ *         appPatterns: [{ appName: "Slack", handler: inChrome }],
+ *         defaultHandler: "com.apple.Safari",
+ *     }),
+ *     start: true,
+ * })
+ */
 
 let urlPatterns = []   // [{ regex, handler }]
 let appPatterns = []   // [{ appName, handler }]
@@ -60,6 +58,18 @@ function dispatch(scheme, host, params, fullURL, senderPID) {
     }
 }
 
+/**
+ * Sets where links go, replacing anything set before.
+ * @param {Object} options
+ * @param {{regex: RegExp, handler: (url: string) => void}[]} [options.urlPatterns] URL patterns,
+ *   checked in order. The first whose `regex` matches the URL has its `handler` called with it.
+ * @param {{appName: string, handler: (url: string) => void}[]} [options.appPatterns] Checked, in
+ *   order, when no URL pattern matches. The first whose `appName` is the name of the app the
+ *   link came from has its `handler` called with it.
+ * @param {string} [options.defaultHandler] The bundle ID of the app that opens links nothing
+ *   else matches. Without it, they go to the system default.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function configure(options) {
     urlPatterns = options.urlPatterns || []
     appPatterns = options.appPatterns || []
@@ -67,6 +77,10 @@ function configure(options) {
     return module.exports
 }
 
+/**
+ * Starts receiving links. Hammerspoon 2 must be the default web browser.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function start() {
     if (started) return module.exports
     hs.urlevent.httpCallback = (scheme, host, params, fullURL, senderPID) => {
@@ -77,6 +91,10 @@ function start() {
     return module.exports
 }
 
+/**
+ * Stops receiving links.
+ * @returns {Object} The Spoon, so calls can be chained
+ */
 function stop() {
     if (!started) return module.exports
     hs.urlevent.httpCallback = null
