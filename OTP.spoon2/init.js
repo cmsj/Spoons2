@@ -4,6 +4,11 @@
 // account named after the code, so it never has to appear in your config. Everything else about
 // a code (its type, digits, period, algorithm) lives in the codes setting.
 //
+// The secret can instead be an otpauth:// URI (Google's Key Uri Format, also described by
+// draft-andesco-otpauth-uri), which is what a setup QR code contains. The URI's type, digits,
+// period, algorithm and counter are then used for any of those settings the code's config doesn't
+// give; config always wins. The URI's issuer and account are shown in the chooser.
+//
 // The copy hotkey copies the code straight away when there's only one, and otherwise shows a
 // chooser to pick which one to copy.
 //
@@ -14,21 +19,25 @@
 //   codes      - an array of the codes to offer, in the order the chooser lists them. Each is:
 //                  name      - what the code is called, and the keychain account its secret is
 //                              stored under. Must be unique.
-//                  type      - "totp" (default) or "hotp"
-//                  digits    - how many digits the code has (default 6)
-//                  period    - TOTP only: seconds each code lasts (default 30)
-//                  algorithm - "SHA1" (default), "SHA256" or "SHA512"
-//                  counter   - HOTP only: the counter to start from (default 0). Only used until
-//                              the first code is made; after that the Spoon remembers the counter
-//                              itself, in hs.userdefaults. See resetCounter().
+//                  type      - "totp" or "hotp"
+//                  digits    - how many digits the code has
+//                  period    - TOTP only: seconds each code lasts
+//                  algorithm - "SHA1", "SHA256" or "SHA512"
+//                  counter   - HOTP only: the counter to start from. Only used until the first
+//                              code is made; after that the Spoon remembers the counter itself,
+//                              in hs.userdefaults. See resetCounter().
 //                  subText   - optional text shown under the name in the chooser
+//                Apart from name, each is optional. One that isn't given comes from the secret,
+//                if it's an otpauth URI that gives it, and otherwise defaults to type "totp",
+//                digits 6, period 30, algorithm "SHA1" and counter 0.
 //   alert      - show an on-screen alert when a code is copied (default true)
 //   clearAfter - seconds after which to clear the code from the pasteboard, if nothing else has
 //                been copied since, or null to leave it there (default null)
 //
-// Storing a secret (once, from the Console). The secret is the base32 text that sites show
-// alongside their QR code; spaces, dashes and lowercase are fine:
+// Storing a secret (once, from the Console). The secret is either the base32 text that sites show
+// alongside their QR code (spaces, dashes and lowercase are fine), or the QR code's otpauth URI:
 //   hs.spoons.OTP.setSecret("GitHub", "JBSW Y3DP EHPK 3PXP")
+//   hs.spoons.OTP.setSecret("AWS", "otpauth://totp/AWS:me?secret=JBSWY3DPEHPK3PXP&issuer=AWS")
 //   hs.spoons.OTP.setSecret("Bank", "...", { requireUserPresence: true })   // Touch ID each time
 //
 // Usage:
@@ -55,6 +64,7 @@ const obj = {
 const LOG = "[OTP]"
 const KEYCHAIN_SERVICE = "OTP"
 const COUNTER_KEY_PREFIX = "OTP.hotpCounter."   // + code name, in hs.userdefaults
+const INFO_KEY_PREFIX = "OTP.uriInfo."         // + code name: the non-secret parts of its otpauth URI
 
 let chooser = null
 let clearTimer = null
@@ -268,17 +278,35 @@ function hotp(key, counter, digits, algorithm) {
     return String(binary % 10 ** digits).padStart(digits, "0")
 }
 
-// A code's settings, with defaults filled in
-function settingsFor(code) {
-    return {
-        name: code.name,
-        type: (code.type || "totp").toLowerCase(),
-        digits: code.digits ?? 6,
-        period: code.period ?? 30,
-        algorithm: (code.algorithm || "SHA1").toUpperCase().replace("-", ""),
-        counter: code.counter ?? 0,
-        subText: code.subText,
+const DEFAULTS = { type: "totp", digits: 6, period: 30, algorithm: "SHA1", counter: 0 }
+const SETTING_NAMES = Object.keys(DEFAULTS)
+
+function normaliseType(type) {
+    return typeof type === "string" ? type.toLowerCase() : type
+}
+
+function normaliseAlgorithm(algorithm) {
+    return typeof algorithm === "string" ? algorithm.toUpperCase().replace("-", "") : algorithm
+}
+
+// The settings a code's config gives explicitly, i.e. without defaults filled in
+function explicitSettings(code) {
+    const s = { name: code.name, subText: code.subText }
+    for (const key of SETTING_NAMES) if (code[key] !== undefined && code[key] !== null) s[key] = code[key]
+    if ("type" in s) s.type = normaliseType(s.type)
+    if ("algorithm" in s) s.algorithm = normaliseAlgorithm(s.algorithm)
+    return s
+}
+
+// A code's full settings: its explicit config wins, then whatever its otpauth URI says (if its
+// secret is one), then the defaults
+function resolveSettings(explicit, fromURI) {
+    const s = { ...explicit }
+    for (const key of SETTING_NAMES) {
+        if (s[key] !== undefined) continue
+        s[key] = fromURI && fromURI[key] !== undefined ? fromURI[key] : DEFAULTS[key]
     }
+    return s
 }
 
 // Returns a description of what's wrong with a code's settings, or null if they're fine
@@ -292,13 +320,110 @@ function problemWith(s) {
     return null
 }
 
-// The configured codes, with defaults filled in. Logs and leaves out any that are misconfigured.
+function isOtpauthURI(secret) {
+    return typeof secret === "string" && /^\s*otpauth:\/\//i.test(secret)
+}
+
+function percentDecode(text, what) {
+    try {
+        return decodeURIComponent(text)
+    } catch (e) {
+        throw new Error(`the otpauth URI's ${what} isn't validly percent-encoded`)
+    }
+}
+
+const URI_PARAMETERS = ["secret", "issuer", "algorithm", "digits", "period", "counter"]
+
+// Parses an otpauth:// URI, as described in draft-andesco-otpauth-uri (which follows Google's Key
+// Uri Format): otpauth://TYPE/[ISSUER:]ACCOUNT?secret=...&issuer=...&algorithm=...&digits=...
+// &period=...&counter=...
+// Returns { type, secret, issuer, issuerLabel, account } plus whichever of algorithm, digits,
+// period and counter it gives. Unknown parameters are ignored. Error messages never include the
+// URI, as it contains the secret.
+function parseOtpauthURI(uri) {
+    const match = /^otpauth:\/\/([^/?#]*)\/([^?#]*)\?([^#]*)$/i.exec(uri.trim())
+    if (!match) throw new Error("the otpauth URI isn't of the form otpauth://TYPE/LABEL?PARAMETERS")
+    const [, rawType, rawLabel, rawQuery] = match
+
+    const type = rawType.toLowerCase()
+    if (type !== "totp" && type !== "hotp") throw new Error(`the otpauth URI's type must be totp or hotp, not ${JSON.stringify(rawType)}`)
+
+    // The label is ACCOUNT or ISSUER:ACCOUNT, where the colon may be percent-encoded and may be
+    // followed by (encoded) spaces
+    let issuerLabel = null
+    let account
+    const separator = /:|%3A/i.exec(rawLabel)
+    if (separator) {
+        issuerLabel = percentDecode(rawLabel.slice(0, separator.index), "label")
+        account = percentDecode(rawLabel.slice(separator.index + separator[0].length), "label").replace(/^ +/, "")
+    } else {
+        account = percentDecode(rawLabel, "label")
+    }
+    if (account.includes(":") || (issuerLabel !== null && issuerLabel.includes(":"))) {
+        throw new Error("the otpauth URI's label has more than one colon")
+    }
+
+    const params = {}
+    for (const part of rawQuery.split("&")) {
+        if (part === "") continue
+        const eq = part.indexOf("=")
+        const name = percentDecode(eq < 0 ? part : part.slice(0, eq), "parameters").toLowerCase()
+        if (!URI_PARAMETERS.includes(name)) continue
+        if (name in params) throw new Error(`the otpauth URI has more than one ${name} parameter`)
+        params[name] = eq < 0 ? "" : percentDecode(part.slice(eq + 1), `${name} parameter`)
+    }
+
+    if (!params.secret) throw new Error("the otpauth URI has no secret parameter")
+    const result = { type, secret: params.secret, issuer: params.issuer || null, issuerLabel, account }
+
+    if (params.algorithm !== undefined) {
+        result.algorithm = normaliseAlgorithm(params.algorithm)
+        if (!ALGORITHMS[result.algorithm]) throw new Error(`the otpauth URI's algorithm must be one of ${Object.keys(ALGORITHMS).join(", ")}`)
+    }
+    const wholeNumber = name => {
+        if (!/^\d+$/.test(params[name])) throw new Error(`the otpauth URI's ${name} must be a whole number`)
+        return Number(params[name])
+    }
+    if (params.digits !== undefined) result.digits = wholeNumber("digits")
+    // period means nothing for HOTP, and counter nothing for TOTP, so each is ignored for the other
+    if (params.period !== undefined && type === "totp") result.period = wholeNumber("period")
+    if (params.counter !== undefined && type === "hotp") result.counter = wholeNumber("counter")
+    return result
+}
+
+// Takes a stored secret (base32, or an otpauth URI) and a code's explicit settings, and returns
+// the key bytes, the code's full settings, and the parsed URI (or null). Throws if anything's
+// wrong with them.
+function prepare(secret, explicit) {
+    let base32 = secret
+    let uri = null
+    if (isOtpauthURI(secret)) {
+        uri = parseOtpauthURI(secret)
+        base32 = uri.secret
+    }
+    const s = resolveSettings(explicit, uri)
+    const problem = problemWith(s)
+    if (problem) throw new Error(problem)
+    const key = base32Decode(base32)
+    if (key.length === 0) throw new Error("the secret is empty")
+    return { key, settings: s, uri }
+}
+
+function valueAt(key, s, at) {
+    if (s.type === "hotp") return hotp(key, at ?? s.counter, s.digits, s.algorithm)
+    const ms = at === undefined ? Date.now() : (at instanceof Date ? at.getTime() : at)
+    return hotp(key, Math.floor(ms / 1000 / s.period), s.digits, s.algorithm)
+}
+
+// The configured codes' explicit settings. Logs and leaves out any that are misconfigured. The
+// settings are checked with defaults standing in for those not given, which is enough because an
+// otpauth URI only ever fills in the settings that aren't given.
 function configuredCodes() {
     const seen = new Set()
     const out = []
     for (const code of obj.codes || []) {
-        const s = settingsFor(code || {})
-        const problem = problemWith(s) || (seen.has(s.name) ? `${s.name}: more than one code has this name` : null)
+        const s = explicitSettings(code || {})
+        const problem = problemWith(resolveSettings(s, null)) || (seen.has(s.name) ? `${s.name}: more than one code has this name` : null)
         if (problem) {
             if (!reportedProblems.has(problem)) console.error(`${LOG} ${problem}`)
             reportedProblems.add(problem)
@@ -314,43 +439,62 @@ function counterKey(name) {
     return COUNTER_KEY_PREFIX + name
 }
 
-function storedCounter(s) {
-    const stored = hs.userdefaults.get(counterKey(s.name))
-    return typeof stored === "number" ? stored : s.counter
+function infoKey(name) {
+    return INFO_KEY_PREFIX + name
+}
+
+// Remembers the parts of a code's otpauth URI that the chooser shows, or that its secret is plain
+// base32 (so it's TOTP unless its config says otherwise), so the chooser can show them without
+// reading the secret (which might need Touch ID)
+function rememberURIInfo(name, uri) {
+    if (uri) {
+        const info = { type: uri.type }
+        const issuer = uri.issuerLabel || uri.issuer
+        if (issuer) info.issuer = issuer
+        if (uri.account) info.account = uri.account
+        hs.userdefaults.set(infoKey(name), info)
+    } else {
+        hs.userdefaults.set(infoKey(name), { plain: true })
+    }
 }
 
 /// Works out a code from its secret, without touching the keychain or any HOTP counter.
-/// - secret: the base32 secret
-/// - code: the code's settings, as in the codes setting (name is not needed)
-/// - at: TOTP: the time, as a Date or milliseconds since 1970 (default now). HOTP: the counter.
+/// - secret: the base32 secret, or an otpauth:// URI
+/// - code: the code's settings, as in the codes setting (name is not needed). These override
+///   any the URI gives.
+/// - at: TOTP: the time, as a Date or milliseconds since 1970 (default now). HOTP: the counter
+///   (default the code's counter setting).
 function codeFor(secret, code, at) {
-    const s = settingsFor({ name: "code", ...code })
-    const problem = problemWith(s)
-    if (problem) throw new Error(problem)
-    const key = base32Decode(secret)
-    if (key.length === 0) throw new Error("the secret is empty")
-    if (s.type === "hotp") return hotp(key, at ?? s.counter, s.digits, s.algorithm)
-    const ms = at === undefined ? Date.now() : (at instanceof Date ? at.getTime() : at)
-    return hotp(key, Math.floor(ms / 1000 / s.period), s.digits, s.algorithm)
+    const { key, settings } = prepare(secret, explicitSettings({ name: "code", ...code }))
+    return valueAt(key, settings, at)
+}
+
+// Reads a code's secret and works out its current value. Resolves to { value, settings }. For an
+// HOTP code, this uses up its counter's current value.
+function generate(name) {
+    const explicit = configuredCodes().find(c => c.name === name)
+    if (!explicit) return Promise.reject(new Error(`there's no code called ${JSON.stringify(name)}`))
+    return hs.keychain.get(KEYCHAIN_SERVICE, name, `copy your ${name} code`).then(secret => {
+        if (secret === null) {
+            throw new Error(`no secret is stored for ${name}. Store it with hs.spoons.OTP.setSecret(${JSON.stringify(name)}, "<base32 secret or otpauth:// URI>")`)
+        }
+        const { key, settings, uri } = prepare(secret, explicit)
+        rememberURIInfo(name, uri)
+        if (settings.type === "hotp") {
+            const stored = hs.userdefaults.get(counterKey(name))
+            const counter = typeof stored === "number" ? stored : settings.counter
+            const value = valueAt(key, settings, counter)
+            hs.userdefaults.set(counterKey(name), counter + 1)
+            return { value, settings }
+        }
+        return { value: valueAt(key, settings), settings }
+    })
 }
 
 /// Returns a Promise of the named code's current code. For an HOTP code, this uses up its
 /// counter's current value, as the server expects each code to be used only once.
 function code(name) {
-    const s = configuredCodes().find(c => c.name === name)
-    if (!s) return Promise.reject(new Error(`there's no code called ${JSON.stringify(name)}`))
-    return hs.keychain.get(KEYCHAIN_SERVICE, s.name, `copy your ${s.name} code`).then(secret => {
-        if (secret === null) {
-            throw new Error(`no secret is stored for ${s.name}. Store it with hs.spoons.OTP.setSecret(${JSON.stringify(s.name)}, "<base32 secret>")`)
-        }
-        if (s.type === "hotp") {
-            const counter = storedCounter(s)
-            const result = codeFor(secret, s, counter)
-            hs.userdefaults.set(counterKey(s.name), counter + 1)
-            return result
-        }
-        return codeFor(secret, s)
-    })
+    return generate(name).then(result => result.value)
 }
 
 function showAlert(message) {
@@ -369,12 +513,11 @@ function scheduleClear(changeCount) {
 
 /// Copies the named code to the pasteboard. Returns a Promise that resolves to the code.
 function copyCode(name) {
-    return code(name).then(value => {
+    return generate(name).then(({ value, settings }) => {
         if (!hs.pasteboard.writeString(value)) throw new Error("couldn't write to the pasteboard")
         scheduleClear(hs.pasteboard.changeCount)
-        const s = configuredCodes().find(c => c.name === name)
-        if (s && s.type === "totp") {
-            const left = Math.ceil(s.period - (Date.now() / 1000) % s.period)
+        if (settings.type === "totp") {
+            const left = Math.ceil(settings.period - (Date.now() / 1000) % settings.period)
             showAlert(`Copied ${name} code (${left}s left)`)
         } else {
             showAlert(`Copied ${name} code`)
@@ -388,9 +531,18 @@ function copyCode(name) {
     })
 }
 
+// The chooser's subText for a code: its own subText setting, else the issuer and account from its
+// otpauth URI, else what type of code it is
 function describe(s) {
     if (s.subText) return s.subText
-    return s.type === "hotp" ? "Counter-based code (HOTP)" : "Time-based code (TOTP)"
+    const stored = hs.userdefaults.get(infoKey(s.name))
+    const info = stored && typeof stored === "object" ? stored : {}
+    const fromURI = [info.issuer, info.account].filter(Boolean).join(" — ")
+    if (fromURI) return fromURI
+    const type = s.type || info.type || (info.plain ? DEFAULTS.type : null)
+    if (type === "hotp") return "Counter-based code (HOTP)"
+    if (type === "totp") return "Time-based code (TOTP)"
+    return "One-time code"
 }
 
 /// Shows a chooser of the configured codes, and copies the one picked
@@ -422,19 +574,30 @@ function copy() {
     return obj
 }
 
-/// Stores a code's base32 secret in the keychain, replacing any already stored for it.
+/// Stores a code's secret in the keychain, replacing any already stored for it.
 /// - name: the code's name, as in the codes setting
-/// - secret: the base32 secret. Spaces, dashes and lowercase are fine.
+/// - secret: the base32 secret (spaces, dashes and lowercase are fine), or an otpauth:// URI,
+///   whose type, digits, period, algorithm and counter are used for any of those the code's
+///   config doesn't set
 /// - options: passed to hs.keychain.set(), e.g. { requireUserPresence: true } to need Touch ID
 ///   (or your password) each time the code is copied, or { synchronizable: true } to sync it
 ///   through iCloud Keychain
 function setSecret(name, secret, options) {
     if (typeof name !== "string" || name === "") throw new Error("name must be a non-empty string")
-    const key = base32Decode(secret)
-    if (key.length === 0) throw new Error("the secret is empty")
-    const clean = String(secret).toUpperCase().replace(/[\s=-]/g, "")
-    hs.keychain.set(KEYCHAIN_SERVICE, name, clean, { label: `OTP secret for ${name}`, ...options })
-    console.log(`${LOG} stored the secret for ${name}`)
+    if (typeof secret !== "string") throw new Error("secret must be a string")
+    let stored
+    let uri = null
+    if (isOtpauthURI(secret)) {
+        stored = secret.trim()
+        uri = parseOtpauthURI(stored)
+        if (base32Decode(uri.secret).length === 0) throw new Error("the otpauth URI's secret is empty")
+    } else {
+        if (base32Decode(secret).length === 0) throw new Error("the secret is empty")
+        stored = secret.toUpperCase().replace(/[\s=-]/g, "")
+    }
+    hs.keychain.set(KEYCHAIN_SERVICE, name, stored, { label: `OTP secret for ${name}`, ...options })
+    rememberURIInfo(name, uri)
+    console.log(`${LOG} stored the ${uri ? "otpauth URI" : "secret"} for ${name}`)
     return obj
 }
 
@@ -442,11 +605,12 @@ function setSecret(name, secret, options) {
 /// was a secret to remove.
 function removeSecret(name) {
     hs.userdefaults.clear(counterKey(name))
+    hs.userdefaults.clear(infoKey(name))
     return hs.keychain.remove(KEYCHAIN_SERVICE, name)
 }
 
 /// Sets the counter an HOTP code will use next, e.g. to resynchronise with the server. Without a
-/// value, goes back to the code's configured counter setting.
+/// value, goes back to the counter from the code's config, or its otpauth URI.
 function resetCounter(name, value) {
     if (value === undefined) {
         hs.userdefaults.clear(counterKey(name))
