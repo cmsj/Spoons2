@@ -13,6 +13,11 @@
 // screen's center, opposite the physical corner) with radius equal to the box size —
 // everything within that circle is punched transparent, leaving only a thin curved
 // sliver over the true screen corner still filled black.
+//
+// The corners are redrawn whenever the screens change. Their radius is fixed (RADIUS, below).
+//
+// Usage:
+//   hs.spoons.use("RoundedCorners", { source: "cmsj/Spoons2", start: true })
 const RADIUS = 12
 let cornerCanvases = []
 let screenWatcherSet = false

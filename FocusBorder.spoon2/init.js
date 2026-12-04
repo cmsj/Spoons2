@@ -6,9 +6,14 @@
 // allowed window is focused, and hidden when none is.
 //
 // Usage:
-//   hs.spoons.load("FocusBorder").start()
+//   hs.spoons.use("FocusBorder", { source: "cmsj/Spoons2", start: true })
+//
 //   // or, configured:
-//   hs.spoons.use("FocusBorder", { config: { color: "#FF8800", width: 6 }, start: true })
+//   hs.spoons.use("FocusBorder", {
+//       source: "cmsj/Spoons2",
+//       config: { color: "#FF8800", width: 6 },
+//       start: true,
+//   })
 
 const obj = {
     /// Border colour: a hex string or {red, green, blue, alpha}

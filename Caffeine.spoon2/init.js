@@ -1,5 +1,12 @@
 // Caffeine — ported from the v1 Spoon of the same name.
 // Toggles system-idle-sleep prevention from a menubar icon, backed by hs.power.
+//
+// Usage:
+//   hs.spoons.use("Caffeine", {
+//       source: "cmsj/Spoons2",
+//       hotkeys: { toggle: [["cmd", "alt", "ctrl"], "c"] },   // optional: clicking the icon toggles too
+//       start: true,
+//   })
 
 let menuItem = null
 let active = false

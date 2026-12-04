@@ -7,8 +7,7 @@
 // settings. Your config refers to them by that name. One name can be given to several keys (on
 // different pages or devices, say), and they all show the same thing and send the same events.
 //
-// Install the Stream Deck plugin, then:
-//
+// Usage (once the Stream Deck plugin is installed):
 //   hs.spoons.use("StreamDeckPlugin", { source: "cmsj/Spoons2", start: true, fn: (deck) => {
 //       const mute = deck.key("mute")
 //       mute.on("down", () => toggleMute())

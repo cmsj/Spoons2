@@ -14,9 +14,14 @@
 // The effect follows the pointer while it plays. Showing it again while it's playing restarts it.
 //
 // Usage:
-//   hs.spoons.load("MouseCircle").bindHotkeys({ show: [["cmd", "alt", "ctrl"], "m"] })
+//   hs.spoons.use("MouseCircle", {
+//       source: "cmsj/Spoons2",
+//       hotkeys: { show: [["cmd", "alt", "ctrl"], "m"] },
+//   })
+//
 //   // or, configured:
 //   hs.spoons.use("MouseCircle", {
+//       source: "cmsj/Spoons2",
 //       config: { colors: ["#FF2D95", "#00E5FF", "#FFD60A"] },
 //       hotkeys: { show: [["cmd", "alt", "ctrl"], "m"] },
 //   })

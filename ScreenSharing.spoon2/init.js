@@ -22,7 +22,8 @@
 //
 // Usage:
 //   hs.spoons.use("ScreenSharing", {
-//       config: { host: "10.0.88.13", user: "chjones" },
+//       source: "cmsj/Spoons2",
+//       config: { host: "other-mac.local", user: "me" },
 //       hotkeys: { toggle: [["cmd", "alt", "ctrl"], "s"] },
 //   })
 

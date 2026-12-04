@@ -28,6 +28,30 @@
 // Settings are read when start() loads the plugins, so changes made later take effect the next
 // time start() is called (after stop()).
 //
+// Hotkeys: `show` shows Seal, and `toggle` shows it or hides it if it's already showing.
+//
+// Usage:
+//   hs.spoons.use("Seal", {
+//       source: "cmsj/Spoons2",
+//       hotkeys: { toggle: [["cmd"], "space"] },
+//       start: true,
+//   })
+//
+//   // or, with every bundled plugin (keyword plugins first, so their keywords win):
+//   hs.spoons.use("Seal", {
+//       source: "cmsj/Spoons2",
+//       config: {
+//           plugins: ["pasteboard", "filesearch", "vpn", "screencapture", "useractions", "calc", "apps"],
+//           pasteboard_historySize: 500,
+//           useractions_actions: {
+//               "Google": { keyword: "g", url: "https://www.google.com/search?q=${query}" },
+//               "Wikipedia": { keyword: "wp", url: "https://en.wikipedia.org/wiki/Special:Search?search=${query}" },
+//           },
+//       },
+//       hotkeys: { toggle: [["cmd"], "space"] },
+//       start: true,
+//   })
+//
 // Writing a plugin — a file whose module.exports is an object with any of:
 //
 //   defaults               {object} Default values for this plugin's settings, keyed without the

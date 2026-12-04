@@ -4,6 +4,23 @@
 // opened plain (non-matching) URLs there instead of leaving them to the system default. This
 // port keeps that behavior: if nothing matches, and a defaultHandler is configured, the URL is
 // opened with it explicitly rather than falling through.
+//
+// It only receives links when Hammerspoon 2 is the default web browser. Each link is checked
+// against urlPatterns first, then (by the name of the app it came from) against appPatterns; the
+// first match's handler is called with the URL. If nothing matches, the URL is opened with the
+// defaultHandler app (a bundle ID), or with the system default if there isn't one.
+//
+// Usage:
+//   const inChrome = (url) => hs.urlevent.openURLWithBundle(url, "com.google.Chrome")
+//   hs.spoons.use("URLDispatcher", {
+//       source: "cmsj/Spoons2",
+//       fn: (dispatcher) => dispatcher.configure({
+//           urlPatterns: [{ regex: /^https:\/\/meet\.google\.com\//, handler: inChrome }],
+//           appPatterns: [{ appName: "Slack", handler: inChrome }],
+//           defaultHandler: "com.apple.Safari",
+//       }),
+//       start: true,
+//   })
 
 let urlPatterns = []   // [{ regex, handler }]
 let appPatterns = []   // [{ appName, handler }]

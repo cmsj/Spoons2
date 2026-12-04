@@ -42,6 +42,7 @@
 //
 // Usage:
 //   hs.spoons.use("OTP", {
+//       source: "cmsj/Spoons2",
 //       config: {
 //           codes: [
 //               { name: "GitHub" },

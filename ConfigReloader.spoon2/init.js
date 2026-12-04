@@ -45,9 +45,11 @@
 //               returning false cancels that reload
 //
 // Usage:
-//   hs.spoons.use("ConfigReloader", { start: true })
+//   hs.spoons.use("ConfigReloader", { source: "cmsj/Spoons2", start: true })
 //
+//   // or, configured:
 //   hs.spoons.use("ConfigReloader", {
+//       source: "cmsj/Spoons2",
 //       config: { ignore: [/(^|\/)\./, /^scratch\//], debounce: 3 },
 //       start: true,
 //   })

@@ -30,6 +30,20 @@
 //   check     A function returning (or returning a Promise of) the dot's state: true for `ok`,
 //             false for `fail`, the name of one of `colors`, or any colour hs.canvas accepts.
 //             A thrown error or rejected Promise colours the dot `fail`.
+//
+// Usage:
+//   hs.spoons.use("Statuslets", {
+//       source: "cmsj/Spoons2",
+//       config: {
+//           statuslets: [
+//               // Green while 1.1.1.1 answers a ping, checked every minute
+//               { name: "Internet", command: "/sbin/ping", args: ["-c", "1", "-t", "5", "1.1.1.1"], interval: 60 },
+//               // Green above 20% battery, and red below
+//               { name: "Battery", check: () => hs.power.percentage > 20 },
+//           ],
+//       },
+//       start: true,
+//   })
 
 const ROW_GAP = 4
 const LABEL_GAP = 4

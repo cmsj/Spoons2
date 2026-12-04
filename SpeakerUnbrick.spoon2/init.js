@@ -16,11 +16,11 @@
 //
 // Usage:
 //   hs.spoons.use("SpeakerUnbrick", {
+//       source: "cmsj/Spoons2",
 //       config: { deviceName: /^AudioEngine A2\+/, sampleRate: 48000 },
+//       hotkeys: { unbrick: [["cmd", "alt", "ctrl"], "a"] },   // optional: to unbrick on demand too
 //       start: true,
 //   })
-//   // optionally, to unbrick on demand as well:
-//   //   hotkeys: { unbrick: [["cmd", "alt", "ctrl"], "a"] },
 
 const obj = {
     /// The device to fix: a string (exact name) or a RegExp (matched against the name)
