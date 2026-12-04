@@ -48,7 +48,7 @@ function mdInline(text) {
 }
 
 function signature(member) {
-    const params = member.params.map((p) => {
+    const params = member.params.filter((p) => !p.property).map((p) => {
         const name = p.rest ? `...${p.name}` : p.name
         return p.optional ? `[${name}]` : name
     })

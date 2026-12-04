@@ -44,19 +44,24 @@ const rules = {
                     context.report({ node: problem.node, message: problem.message })
                 }
             },
-            // `module.exports.foo = ...` and `exports.foo = ...` add exports the docs can't see
+            // `module.exports.foo = ...`, `exports.foo = ...` and `spoon.foo = ...` (where
+            // `spoon` is the exported object) add exports the docs can't see. Assigning to an
+            // export that's already in the object literal is fine: that's just changing it.
             AssignmentExpression(node) {
                 const left = node.left
                 if (left.type !== "MemberExpression") return
                 const target = left.object
+                const result = analysis(context)
                 const isExportsObject = (target.type === "Identifier" && target.name === "exports") ||
+                    (target.type === "Identifier" && result.exportsAliases.includes(target.name)) ||
                     (target.type === "MemberExpression" && !target.computed && target.object.type === "Identifier" &&
                         target.object.name === "module" && target.property.type === "Identifier" && target.property.name === "exports")
                 if (!isExportsObject) return
-                const name = left.computed ? "a property" : `\`${left.property.name}\``
+                const name = left.computed ? null : left.property.name
+                if (name !== null && result.members.some((m) => m.name === name)) return
                 context.report({
                     node,
-                    message: `Add ${name} to the object literal that \`module.exports\` is set to, rather than adding it afterwards, so it's documented`,
+                    message: `Add ${name === null ? "this property" : `\`${name}\``} to the object literal that \`module.exports\` is set to, rather than adding it afterwards, so it's documented`,
                 })
             },
         }),
@@ -149,7 +154,7 @@ const rules = {
     ),
 
     "lifecycle": rule(
-        "init(), start(), stop() and shutdown() are functions, and start() and stop() come as a pair",
+        "init(), start(), stop() and shutdown() are functions, and a Spoon with start() has stop()",
         "lifecycle",
         (context) => ({
             "Program:exit"() {
@@ -160,13 +165,12 @@ const rules = {
                         context.report({ node: member.node, message: `\`${name}\` should be a function: hs.spoons.load(), hs.spoons.use() or Hammerspoon 2 call it` })
                     }
                 }
-                for (const [has, needs] of [["start", "stop"], ["stop", "start"]]) {
-                    if (members.get(has)?.kind === "method" && !members.has(needs)) {
-                        context.report({
-                            node: members.get(has).node,
-                            message: `This Spoon has \`${has}()\` but no \`${needs}()\`. Users expect to be able to stop what they've started`,
-                        })
-                    }
+                // stop() without start() is fine: it can cancel something a method started
+                if (members.get("start")?.kind === "method" && !members.has("stop")) {
+                    context.report({
+                        node: members.get("start").node,
+                        message: "This Spoon has `start()` but no `stop()`. Users expect to be able to stop what they've started",
+                    })
                 }
                 const shutdown = members.get("shutdown")
                 if (shutdown?.fn && shutdown.fn.params.length > 1) {

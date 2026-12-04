@@ -61,6 +61,20 @@ describe("extract", () => {
         assert.ok(result.members.find((m) => m.name === "total").accessor)
     })
 
+    test("documents an options parameter's properties after it", () => {
+        const result = analyseSource(`
+            /**
+             * Configures it.
+             * @param {object} options What to set
+             * @param {string} [options.name] Its name
+             */
+            function configure(options) {}
+            module.exports = { configure }
+        `)
+        assert.deepEqual(result.members[0].params.map((p) => p.name), ["options", "options.name"])
+        assert.equal(result.members[0].params[1].optional, true)
+    })
+
     test("reports module.exports that isn't an object literal", () => {
         assert.match(analyseSource("module.exports = function () {}").problems[0].message, /a function/)
         assert.match(analyseSource("if (x) { module.exports = {} }").problems[0].message, /top level/)
@@ -147,10 +161,17 @@ describe("eslint-plugin-spoon", () => {
     RuleTester.it = test
     RuleTester.itOnly = test.only
     tester.run("valid-exports", plugin.rules["valid-exports"], {
-        valid: [{ code: "module.exports = {}", filename }, { code: "const s = module.exports = { a: 1 }", filename }],
+        valid: [
+            { code: "module.exports = {}", filename },
+            { code: "const s = module.exports = { a: 1 }", filename },
+            { code: "const s = module.exports = { a: 1 }\nfunction f() { s.a = 2 }", filename },
+            { code: "const other = {}\nother.x = 1\nmodule.exports = {}", filename },
+        ],
         invalid: [
             { code: "module.exports = () => {}", filename, errors: 1 },
             { code: "module.exports = {}\nmodule.exports.extra = 1", filename, errors: 1 },
+            { code: "const obj = {}\nobj.start = function () {}\nmodule.exports = obj", filename, errors: 1 },
+            { code: "const s = module.exports = {}\ns.extra = 1", filename, errors: 1 },
         ],
     })
 
@@ -173,7 +194,10 @@ describe("eslint-plugin-spoon", () => {
     })
 
     tester.run("lifecycle", plugin.rules.lifecycle, {
-        valid: [{ code: "module.exports = { start() {}, stop() {}, shutdown(reason) {} }", filename }],
+        valid: [
+            { code: "module.exports = { start() {}, stop() {}, shutdown(reason) {} }", filename },
+            { code: "module.exports = { show() {}, stop() {} }", filename },
+        ],
         invalid: [
             { code: "module.exports = { start() {} }", filename, errors: 1 },
             { code: "module.exports = { start: true, stop() {} }", filename, errors: 1 },

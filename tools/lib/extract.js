@@ -240,8 +240,23 @@ function paramsOf(fn, text, doc) {
         })
         names.add(params.at(-1).name)
     }
-    for (const documented of docParams) {
+    // Documented parameters the source doesn't name, including an options object's properties
+    // (`@param {string} [options.name]`), which follow the parameter they belong to
+    const allDocParams = doc ? doc.tags.filter((t) => ["param", "arg", "argument"].includes(t.tag) && t.name) : []
+    for (const documented of allDocParams) {
         if (names.has(documented.name)) continue
+        if (documented.name.includes(".")) {
+            const parent = documented.name.split(".")[0]
+            const index = params.findLastIndex((p) => p.name === parent || p.name.startsWith(`${parent}.`))
+            if (index >= 0) {
+                params.splice(index + 1, 0, {
+                    name: documented.name, type: documented.type, description: documented.description,
+                    optional: documented.optional, defaultValue: documented.defaultValue, rest: false, documented: true, property: true,
+                })
+                names.add(documented.name)
+                continue
+            }
+        }
         params.push({
             name: documented.name, type: documented.type, description: documented.description,
             optional: documented.optional, defaultValue: documented.defaultValue, rest: false, documented: true,
