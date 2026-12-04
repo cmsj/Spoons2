@@ -1,0 +1,6 @@
+{
+    "name": "OTP",
+    "author": "Chris Jones",
+    "version": "1.0.0",
+    "description": "Copies TOTP and HOTP one-time codes to the pasteboard, with their secrets kept in the keychain. Offers a chooser when more than one code is set up."
+}
