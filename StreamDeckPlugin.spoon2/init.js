@@ -8,6 +8,10 @@
  * can be given to several keys (on different pages or devices, say), and they all show the same
  * thing and send the same events.
  *
+ * The "Hammerspoon 2" Stream Deck plugin is required, and must be installed in the Elgato Stream
+ * Deck app separately. Get it, and its installation instructions, from
+ * [cmsj/Hammerspoon2StreamDeckPlugin](https://github.com/cmsj/Hammerspoon2StreamDeckPlugin).
+ *
  * The plugin connects to this Spoon over a Unix domain socket, and reconnects within a second or
  * so whenever the Spoon starts listening again, e.g. after a config reload. The Spoon remembers
  * what each name should show, and puts it back whenever a key reappears (after a page or profile
@@ -86,7 +90,7 @@
  * - `state`: keys only: 0 or 1
  *
  * @example
- * // Once the Stream Deck plugin is installed:
+ * // Once the Stream Deck plugin (https://github.com/cmsj/Hammerspoon2StreamDeckPlugin) is installed:
  * hs.spoons.use("StreamDeckPlugin", { start: true, fn: (deck) => {
  *     const mute = deck.key("mute")
  *     mute.on("down", () => toggleMute())
@@ -530,7 +534,9 @@ function handleMessage(sock, message) {
         if (message.type !== "hello") return
         pending = null
         if (message.protocol !== PROTOCOL_VERSION) {
-            const update = message.protocol > PROTOCOL_VERSION ? "the StreamDeckPlugin Spoon" : "the Hammerspoon 2 Stream Deck plugin"
+            const update = message.protocol > PROTOCOL_VERSION
+                ? "the StreamDeckPlugin Spoon"
+                : "the Hammerspoon 2 Stream Deck plugin, from https://github.com/cmsj/Hammerspoon2StreamDeckPlugin"
             const text = `The Stream Deck plugin (${message.plugin}) speaks protocol ${message.protocol}, ` +
                 `but this Spoon speaks ${PROTOCOL_VERSION}: update ${update}`
             console.error(`[StreamDeckPlugin] ${text}`)

@@ -24,7 +24,7 @@ Each example below uses `hs.spoons.use()` with `source: "cmsj/Spoons2"`, so it d
 | [Seal](#seal) | 1.2.0 | Alfred-like keyword launcher. |
 | [SpeakerUnbrick](#speakerunbrick) | 1.0.1 | Wakes up audio devices that go silent after sleep. |
 | [Statuslets](#statuslets) | 1.0.0 | Small coloured status dots beside the Dock, each coloured by a command or function you supply. |
-| [StreamDeckPlugin](#streamdeckplugin) | 1.1.0 | Drives keys and dials in the Elgato Stream Deck app. |
+| [StreamDeckPlugin](#streamdeckplugin) | 1.1.1 | Drives keys and dials in the Elgato Stream Deck app. |
 | [TypeSafariURL](#typesafariurl) | 1.0.0 | Types the URL of Safari's frontmost document as keystrokes. |
 | [URLDispatcher](#urldispatcher) | 1.0.0 | Sends web links to different browsers by URL or app. |
 
@@ -282,6 +282,10 @@ titles, rings and dial feedback by that name, and reacts to presses, turns and t
 can be given to several keys (on different pages or devices, say), and they all show the same
 thing and send the same events.
 
+The "Hammerspoon 2" Stream Deck plugin is required, and must be installed in the Elgato Stream
+Deck app separately. Get it, and its installation instructions, from
+[cmsj/Hammerspoon2StreamDeckPlugin](https://github.com/cmsj/Hammerspoon2StreamDeckPlugin).
+
 The plugin connects to this Spoon over a Unix domain socket, and reconnects within a second or
 so whenever the Spoon starts listening again, e.g. after a config reload. The Spoon remembers
 what each name should show, and puts it back whenever a key reappears (after a page or profile
@@ -289,7 +293,7 @@ switch, say), so you only need to set things when they change. Anything set befo
 connects, or while it's disconnected, is sent when it connects.
 
 ```js
-// Once the Stream Deck plugin is installed:
+// Once the Stream Deck plugin (https://github.com/cmsj/Hammerspoon2StreamDeckPlugin) is installed:
 hs.spoons.use("StreamDeckPlugin", { source: "cmsj/Spoons2", start: true, fn: (deck) => {
     const mute = deck.key("mute")
     mute.on("down", () => toggleMute())
