@@ -370,11 +370,13 @@ function resume() {
 
 /**
  * Pauses until `work` finishes, then resumes, so there's at most one reload afterwards.
- * @param {Promise|Function} work A Promise, or a function, which may return a Promise
- * @returns {Promise} A Promise that settles as `work` does
+ * @template T
+ * @param {Promise<T>|(() => (T | Promise<T>))} work A Promise, or a function, which may return a Promise
+ * @returns {Promise<T>} A Promise that settles as `work` does
  */
 function whilePaused(work) {
     pause()
+    /** @type {Promise<T>} */
     let result
     try {
         result = Promise.resolve(typeof work === "function" ? work() : work)
