@@ -483,6 +483,16 @@ function analyse(ast, text) {
         }
     }
 
+    // `@returns {typeof spoon}` gives TypeScript the Spoon's own type, so calls can be chained,
+    // but readers only need to know it's an object
+    const typeofSpoon = new Set(result.exportsAliases.map((alias) => `typeof ${alias}`))
+    const readable = (type) => (type && typeofSpoon.has(type.trim()) ? "object" : type)
+    for (const member of result.members) {
+        member.type = readable(member.type)
+        if (member.returns) member.returns.type = readable(member.returns.type)
+        for (const param of member.params) param.type = readable(param.type)
+    }
+
     // bindings
     const bindingsMember = result.members.find((m) => m.kind === "bindings")
     if (bindingsMember) {

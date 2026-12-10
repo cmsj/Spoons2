@@ -52,6 +52,10 @@ const example = module.exports = {
         toggle: { pressed: () => toggle(), message: "Toggle reminders" },
     },
 
+    /**
+     * Suggested hotkeys for the actions, which `hotkeys: "default"` binds.
+     * @satisfies {Record<string, HSSpoonHotkey>}
+     */
     defaultHotkeys: {
         remind: [["cmd", "alt", "ctrl"], "r"],
         toggle: [["cmd", "alt", "ctrl"], "t"],
@@ -62,7 +66,7 @@ const example = module.exports = {
 
 /**
  * Shows a reminder now, without changing when the next one is due.
- * @returns {object} The Spoon, so calls can be chained
+ * @returns {typeof example} The Spoon, so calls can be chained
  */
 function remind() {
     hs.ui.alert(example.message).duration(example.duration).show()
@@ -71,7 +75,7 @@ function remind() {
 
 /**
  * Starts the reminders if they're stopped, or stops them if they're running.
- * @returns {object} The Spoon, so calls can be chained
+ * @returns {typeof example} The Spoon, so calls can be chained
  */
 function toggle() {
     return isRunning() ? stop() : start()
@@ -88,7 +92,7 @@ function isRunning() {
 /**
  * Starts the reminders. The first is due `interval` minutes from now, or, just after a config
  * reload, when it was due before the reload. Does nothing if they're already running.
- * @returns {object} The Spoon, so calls can be chained
+ * @returns {typeof example} The Spoon, so calls can be chained
  */
 function start() {
     if (timer) return example
@@ -101,7 +105,7 @@ function start() {
 
 /**
  * Stops the reminders. Does nothing if they aren't running.
- * @returns {object} The Spoon, so calls can be chained
+ * @returns {typeof example} The Spoon, so calls can be chained
  */
 function stop() {
     if (!timer) return example

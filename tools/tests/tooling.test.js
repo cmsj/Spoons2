@@ -14,6 +14,7 @@ const { checkRepository } = require("../validate-spoons")
 const { render, update, summary } = require("../generate-readme")
 const plugin = require("../eslint-plugin-spoon")
 const { ROOT } = require("../lib/discover")
+const { registration, buildSpoon } = require("../build")
 
 // A copy of Example.spoon2, so the tests still work once you've deleted it
 const FIXTURES = path.join(__dirname, "fixtures")
@@ -75,6 +76,48 @@ describe("extract", () => {
         assert.equal(result.members[0].params[1].optional, true)
     })
 
+    test("shows `typeof` the Spoon's object as `object`", () => {
+        const result = analyseSource(`
+            /** A Spoon. @example hs.spoons.use("X") */
+            const spoon = module.exports = { start }
+            /**
+             * Starts it.
+             * @param {typeof spoon} other Another
+             * @returns {typeof spoon} The Spoon
+             */
+            function start(other) { return spoon }
+        `)
+        assert.equal(result.members[0].returns.type, "object")
+        assert.equal(result.members[0].params[0].type, "object")
+    })
+
+    test("understands a Spoon compiled from TypeScript", () => {
+        // What tsc makes of an init.ts that ends with `export = spoon`
+        const result = analyseSource(`"use strict";
+            /**
+             * A Spoon.
+             * @example
+             * hs.spoons.use("X")
+             */
+            const spoon = {
+                /** How far */
+                gap: 0,
+                bindings: {
+                    /** Goes left */
+                    left: () => moveTo("left"),
+                },
+                moveTo,
+            };
+            /** Moves it. @param place Where to */
+            function moveTo(place) { return true; }
+            module.exports = spoon;
+        `)
+        assert.deepEqual(result.problems, [])
+        assert.equal(result.header.description, "A Spoon.")
+        assert.deepEqual(result.members.map((m) => [m.name, m.kind, m.type]), [["gap", "setting", "number"], ["bindings", "bindings", null], ["moveTo", "method", null]])
+        assert.equal(result.bindings[0].description, "Goes left")
+    })
+
     test("reports module.exports that isn't an object literal", () => {
         assert.match(analyseSource("module.exports = function () {}").problems[0].message, /a function/)
         assert.match(analyseSource("if (x) { module.exports = {} }").problems[0].message, /top level/)
@@ -91,6 +134,57 @@ describe("extract", () => {
 
     test("formats hotkeys like macOS menus", () => {
         assert.equal(formatHotkey(["cmd", "shift", "ctrl"], "space"), "⌃⇧⌘Space")
+    })
+})
+
+describe("build", () => {
+    test("registers a Spoon with hs.spoons", () => {
+        const text = registration("Greeter", "_exports")
+        assert.match(text, /^declare global \{$/m)
+        assert.match(text, /interface HSSpoons \{ "Greeter": HSSpoonOf<typeof _exports> \}/)
+        assert.match(text, /namespace hs\.spoons \{ const Greeter: HSSpoons\["Greeter"\] \}/)
+    })
+
+    test("leaves a name that isn't an identifier off the hs.spoons namespace", () => {
+        const text = registration("My-Spoon", "spoon")
+        assert.match(text, /interface HSSpoons \{ "My-Spoon": HSSpoonOf<typeof spoon> \}/)
+        assert.doesNotMatch(text, /namespace hs\.spoons/)
+    })
+
+    // tsc needs Hammerspoon 2's types, which `npm run types` downloads
+    const haveTypes = fs.existsSync(path.join(ROOT, "types", "hammerspoon.d.ts"))
+
+    test("writes the example Spoon's declarations from its JSDoc", { skip: !haveTypes && "run `npm run types` first" }, () => {
+        const dir = path.join(FIXTURES, "Example.spoon2")
+        const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "spoon-build-test-"))
+        try {
+            const built = buildSpoon({ name: "Example", dir, relDir: "Example.spoon2" }, outDir)
+            assert.deepEqual(built, ["init.d.ts"])
+            const text = fs.readFileSync(path.join(outDir, "init.d.ts"), "utf8")
+            assert.match(text, /^ {4}message: string;$/m)
+            assert.match(text, /^ {8}remind: \[string\[\], string\];$/m)
+            assert.match(text, /interface HSSpoons \{ "Example": HSSpoonOf<typeof _exports> \}/)
+        } finally {
+            fs.rmSync(outDir, { recursive: true, force: true })
+        }
+    })
+
+    test("compiles a Spoon written in TypeScript, and fails on its type errors", { skip: !haveTypes && "run `npm run types` first" }, () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spoon-ts-"))
+        const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "spoon-build-test-"))
+        try {
+            fs.writeFileSync(path.join(dir, "init.ts"), "/** A Spoon. */\nconst spoon = { gap: 0, show(): string { return hs.appinfo.version } }\nexport = spoon\n")
+            const built = buildSpoon({ name: "Typed", dir, relDir: "Typed.spoon2" }, outDir).sort()
+            assert.deepEqual(built, ["init.d.ts", "init.js"])
+            assert.match(fs.readFileSync(path.join(outDir, "init.js"), "utf8"), /^module\.exports = spoon;$/m)
+            assert.match(fs.readFileSync(path.join(outDir, "init.d.ts"), "utf8"), /const Typed: HSSpoons\["Typed"\]/)
+
+            fs.writeFileSync(path.join(dir, "init.ts"), "const spoon = { show() { return hs.appinfo.versoin } }\nexport = spoon\n")
+            assert.throws(() => buildSpoon({ name: "Typed", dir, relDir: "Typed.spoon2" }, outDir))
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true })
+            fs.rmSync(outDir, { recursive: true, force: true })
+        }
     })
 })
 

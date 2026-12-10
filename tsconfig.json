@@ -1,7 +1,12 @@
 {
-  // Type-checks the Spoons' JavaScript against Hammerspoon 2's API (`npm run typecheck`), which
-  // catches misspelled functions and wrong arguments. types/hammerspoon.d.ts is downloaded by
-  // `npm run types`. Nothing is compiled: Spoons are plain JavaScript.
+  // Type-checks the Spoons against Hammerspoon 2's API (`npm run typecheck`), which catches
+  // misspelled functions and wrong arguments. types/hammerspoon.d.ts is downloaded by
+  // `npm run types`. Nothing is emitted: `npm run build` compiles Spoons written in TypeScript,
+  // and writes every Spoon's init.d.ts (see tools/build.js).
+  //
+  // A Spoon written in TypeScript is checked from its init.ts (TypeScript skips an init.js with
+  // an init.ts next to it). The generated init.d.ts files are left out, or TypeScript would read
+  // them in place of the init.js files they describe.
   "compilerOptions": {
     "target": "ES2025",
     "lib": ["ES2025"],
@@ -14,5 +19,10 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["*.spoon2/**/*.js", "Spoons/*.spoon2/**/*.js", "types/*.d.ts"]
+  "include": [
+    "*.spoon2/**/*.js", "*.spoon2/**/*.ts",
+    "Spoons/*.spoon2/**/*.js", "Spoons/*.spoon2/**/*.ts",
+    "types/*.d.ts"
+  ],
+  "exclude": ["*.spoon2/**/*.d.ts", "Spoons/*.spoon2/**/*.d.ts"]
 }

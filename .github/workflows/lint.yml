@@ -35,6 +35,11 @@ jobs:
       - name: Lint JavaScript
         run: npm run lint:js
 
+      # Each Spoon's init.d.ts, and the init.js of one written in TypeScript, are built from its
+      # source and committed, so they have to be rebuilt whenever it changes
+      - name: Check the built files are up to date
+        run: npm run build:check
+
       - name: Check the tooling
         run: npm test
 
