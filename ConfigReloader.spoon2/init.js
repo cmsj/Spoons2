@@ -293,7 +293,7 @@ function handleEvents(paths, flags) {
 /**
  * Starts watching the config directory. Does nothing if it's already watching, or if the loop
  * guard has stopped it.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  * @throws {Error} If one of the settings is invalid
  */
 function start() {
@@ -320,7 +320,7 @@ function start() {
 
 /**
  * Stops watching, and forgets any changes that hadn't caused a reload yet.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function stop() {
     cancelTimer()
@@ -345,7 +345,7 @@ function isRunning() {
 /**
  * Holds off reloading until a matching `resume()`. Changes are still collected, and cause one
  * reload after the last `resume()`. Pauses nest.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function pause() {
     pauseDepth += 1
@@ -355,7 +355,7 @@ function pause() {
 
 /**
  * Undoes a `pause()`. Once nothing is paused, reloads if anything changed in the meantime.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function resume() {
     if (pauseDepth === 0) return obj
@@ -370,8 +370,9 @@ function resume() {
 
 /**
  * Pauses until `work` finishes, then resumes, so there's at most one reload afterwards.
- * @param {Promise|Function} work A Promise, or a function, which may return a Promise
- * @returns {Promise} A Promise that settles as `work` does
+ * @template T
+ * @param {Promise<T>|(() => T|Promise<T>)} work A Promise, or a function, which may return a Promise
+ * @returns {Promise<T>} A Promise that settles as `work` does
  */
 function whilePaused(work) {
     pause()

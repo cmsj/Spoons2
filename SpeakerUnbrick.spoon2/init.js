@@ -17,6 +17,7 @@ const obj = {
     /**
      * The device to fix. A string matches the name exactly; a RegExp matches any device whose
      * name it matches, for devices whose names vary slightly. Required.
+     * @type {string|RegExp|null}
      */
     deviceName: null,
 
@@ -41,7 +42,7 @@ const obj = {
 
     bindings: {
         /** Bounces the device's sample rate now. */
-        unbrick: { pressed: () => unbrick(), message: "Reset the speakers' sample rate" },
+        unbrick: { pressed: () => { unbrick() }, message: "Reset the speakers' sample rate" },
     },
 
     start, stop, unbrick,
@@ -60,8 +61,9 @@ function nameMatches(name) {
     const want = obj.deviceName
     // Not instanceof, which fails for a RegExp made in another JS context
     if (Object.prototype.toString.call(want) === "[object RegExp]") {
-        want.lastIndex = 0   // a /g or /y RegExp keeps state between test() calls
-        return want.test(name)
+        const re = /** @type {RegExp} */ (want)
+        re.lastIndex = 0   // a /g or /y RegExp keeps state between test() calls
+        return re.test(name)
     }
     return name === want
 }
@@ -156,7 +158,7 @@ function onUnlock() {
 
 /**
  * Starts bouncing the device's sample rate whenever the screen is unlocked.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function start() {
     if (started) return obj
@@ -169,7 +171,7 @@ function start() {
 /**
  * Stops watching for the screen being unlocked, and puts the device back to `sampleRate` if it's
  * part-way through a bounce.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function stop() {
     if (!started) return obj

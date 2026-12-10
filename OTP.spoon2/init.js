@@ -36,6 +36,19 @@
  * hs.spoons.OTP.setSecret("Bank", "...", { requireUserPresence: true })   // Touch ID each time
  */
 
+/**
+ * A code in the `codes` setting.
+ * @typedef {Object} OTPCode
+ * @property {string} name What the code is called, and the keychain account its secret is
+ *   stored under. Must be unique.
+ * @property {"totp"|"hotp"} [type] The kind of code (default `"totp"`)
+ * @property {number} [digits] How many digits the code has (default 6)
+ * @property {number} [period] TOTP only: seconds each code lasts (default 30)
+ * @property {"SHA1"|"SHA256"|"SHA512"} [algorithm] The hash algorithm (default `"SHA1"`)
+ * @property {number} [counter] HOTP only: the counter to start from (default 0)
+ * @property {string} [subText] Text shown under the name in the chooser
+ */
+
 const obj = {
     /**
      * The codes to offer, in the order the chooser lists them. Each is an object with:
@@ -53,7 +66,7 @@ const obj = {
      * Only `name` is needed. Anything else not given comes from the secret, if it's an otpauth
      * URI that gives it, and otherwise defaults to type `"totp"`, 6 digits, a period of 30,
      * algorithm `"SHA1"` and counter 0.
-     * @type {Object[]}
+     * @type {OTPCode[]}
      */
     codes: [],
 
@@ -72,7 +85,7 @@ const obj = {
 
     bindings: {
         /** Copies the only code, or shows a chooser to pick one if there's more than one. */
-        copy: { pressed: () => copy(), message: "Copy a one-time code" },
+        copy: { pressed: () => { copy() }, message: "Copy a one-time code" },
     },
 
     copy, copyCode, showChooser, code, codeFor, setSecret, removeSecret, resetCounter, stop,
@@ -478,7 +491,7 @@ function rememberURIInfo(name, uri) {
 /**
  * Works out a code from its secret, without touching the keychain or any HOTP counter.
  * @param {string} secret The base32 secret, or an otpauth:// URI
- * @param {Object} code The code's settings, as in the `codes` setting (`name` isn't needed).
+ * @param {Partial<OTPCode>} code The code's settings, as in the `codes` setting (`name` isn't needed).
  *   These override any the URI gives.
  * @param {Date|number} [at] TOTP: the time, as a Date or milliseconds since 1970 (default now).
  *   HOTP: the counter (default the code's `counter` setting).
@@ -575,7 +588,7 @@ function describe(s) {
 
 /**
  * Shows a chooser of the configured codes, and copies the one picked.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function showChooser() {
     const codes = configuredCodes()
@@ -593,7 +606,7 @@ function showChooser() {
 
 /**
  * Copies the only configured code, or shows a chooser to pick one if there's more than one.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function copy() {
     const codes = configuredCodes()
@@ -614,10 +627,10 @@ function copy() {
  * @param {string} secret The base32 secret (spaces, dashes and lowercase are fine), or an
  *   otpauth:// URI, whose type, digits, period, algorithm and counter are used for any of those
  *   the code's config doesn't set
- * @param {Object} [options] Passed to `hs.keychain.set()`: e.g. `{ requireUserPresence: true }`
+ * @param {Parameters<typeof hs.keychain.set>[3]} [options] Passed to `hs.keychain.set()`: e.g. `{ requireUserPresence: true }`
  *   to need Touch ID (or your password) each time the code is copied, or
  *   `{ synchronizable: true }` to sync it through iCloud Keychain
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function setSecret(name, secret, options) {
     if (typeof name !== "string" || name === "") throw new Error("name must be a non-empty string")
@@ -654,7 +667,7 @@ function removeSecret(name) {
  * @param {string} name The code's name
  * @param {number} [value] The next counter. Without it, goes back to the counter from the code's
  *   config, or its otpauth URI.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function resetCounter(name, value) {
     if (value === undefined) {
@@ -668,7 +681,7 @@ function resetCounter(name, value) {
 
 /**
  * Hides the chooser, and cancels clearing the pasteboard.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function stop() {
     if (clearTimer) { clearTimer.stop(); clearTimer = null }

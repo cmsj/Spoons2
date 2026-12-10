@@ -1,6 +1,6 @@
 {
     "name": "URLDispatcher",
     "author": "Chris Jones",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Sends web links to different browsers by URL or app."
 }

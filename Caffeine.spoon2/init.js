@@ -41,29 +41,29 @@ function toggle() {
 
 /**
  * Shows the menubar icon. Does nothing if it's already showing.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function start() {
-    if (menuItem) return module.exports
+    if (menuItem) return spoon
     menuItem = hs.menubar.create(false)
     menuItem.setClickCallback(() => toggle())
     render()
     console.log("[Caffeine] started")
-    return module.exports
+    return spoon
 }
 
 /**
  * Allows the display to sleep again, and removes the menubar icon.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function stop() {
     setState(false)
     if (menuItem) { menuItem.destroy(); menuItem = null }
     console.log("[Caffeine] stopped")
-    return module.exports
+    return spoon
 }
 
-module.exports = {
+const spoon = module.exports = {
     start, stop, setState, toggle,
 
     // Actions for bindHotkeys(), which hs.spoons.load() provides

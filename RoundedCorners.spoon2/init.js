@@ -69,7 +69,7 @@ function render() {
 
 /**
  * Draws the corners, and redraws them whenever the screens change.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function start() {
     render()
@@ -78,12 +78,12 @@ function start() {
         watchingScreens = true
     }
     console.log("[RoundedCorners] started")
-    return module.exports
+    return spoon
 }
 
 /**
  * Removes the corners.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function stop() {
     // Stop watching the screens, or the next change would draw the corners again
@@ -94,7 +94,7 @@ function stop() {
     cornerCanvases.forEach((c) => c.destroy())
     cornerCanvases = []
     console.log("[RoundedCorners] stopped")
-    return module.exports
+    return spoon
 }
 
-module.exports = { start, stop, render }
+const spoon = module.exports = { start, stop, render }

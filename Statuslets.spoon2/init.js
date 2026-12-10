@@ -54,11 +54,28 @@ let canvas = null
 let entries = []      // { spec, color, timer, dotIndex }
 let layoutKey = null
 let layoutTimer = null
+/**
+ * A statuslet: give it either `command` (and optionally `args`), or `check`.
+ * @typedef {Object} Statuslet
+ * @property {string} name The label shown next to its dot
+ * @property {number} [interval] Seconds between checks. Defaults to the Spoon's `interval`.
+ * @property {string} [command] The full path of an executable to run. Exit code 0 colours the
+ *   dot `ok`, and any other exit code `fail`.
+ * @property {string[]|(() => string[])} [args] Arguments for `command`, or a function returning
+ *   them, called before each run
+ * @property {() => StatusletState|Promise<StatusletState>} [check] Returns the dot's state
+ */
+
+/**
+ * A statuslet's state: `true` for `ok`, `false` for `fail`, the name of one of `colors`, or any
+ * colour `hs.canvas` accepts.
+ * @typedef {boolean|string|HSColor|HSCanvasColor} StatusletState
+ */
 
 const statuslets = module.exports = {
     /**
      * The statuslets to show, in order. See "Statuslets" above for what each one is.
-     * @type {Object[]}
+     * @type {Statuslet[]}
      */
     statuslets: [],
 
@@ -71,19 +88,19 @@ const statuslets = module.exports = {
     /**
      * Colours for the `ok`, `fail` and `pending` states. `pending` is shown until a statuslet's
      * first check finishes. Any colour `hs.canvas` accepts.
-     * @type {Object}
+     * @type {{ok: string|HSColor|HSCanvasColor, fail: string|HSColor|HSCanvasColor, pending: string|HSColor|HSCanvasColor}}
      */
     colors: { ok: "#28C940", fail: "#FF3B30", pending: "#FF9500" },
 
     /**
      * The labels' colour.
-     * @type {string|Object}
+     * @type {string|HSColor|HSCanvasColor}
      */
     textColor: "#FFFFFF",
 
     /**
      * The colour of a rounded backdrop behind the statuslets, or `null` for none.
-     * @type {string|Object|null}
+     * @type {string|HSColor|HSCanvasColor|null}
      */
     backgroundColor: null,
 
@@ -272,7 +289,7 @@ function onSpaceChange(change) {
 /**
  * Runs every statuslet's check now, or just one of them.
  * @param {string} [name] The name of the statuslet to check. Without it, they're all checked.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof statuslets} The Spoon, so calls can be chained
  */
 function update(name) {
     entries.filter((entry) => name === undefined || entry.spec.name === name).forEach(runCheck)
@@ -281,7 +298,7 @@ function update(name) {
 
 /**
  * Shows the statuslets, and starts running their checks. Does nothing if they're already showing.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof statuslets} The Spoon, so calls can be chained
  */
 function start() {
     if (canvas) return statuslets
@@ -315,7 +332,7 @@ function start() {
 
 /**
  * Stops running the checks, and removes the statuslets.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof statuslets} The Spoon, so calls can be chained
  */
 function stop() {
     hs.screen.off("change", onScreenChange)

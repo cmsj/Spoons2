@@ -60,11 +60,11 @@ const obj = {
 
     bindings: {
         /** Starts a session, or brings its window forward if one is already open. */
-        connect: { pressed: () => connect(), message: "Start screen sharing" },
+        connect: { pressed: () => { connect() }, message: "Start screen sharing" },
         /** Ends the session. */
-        disconnect: { pressed: () => disconnect(), message: "Stop screen sharing" },
+        disconnect: { pressed: () => { disconnect() }, message: "Stop screen sharing" },
         /** Ends the session if one is open (or connecting), and otherwise starts one. */
-        toggle: { pressed: () => toggle(), message: "Start or stop screen sharing" },
+        toggle: { pressed: () => { toggle() }, message: "Start or stop screen sharing" },
     },
 
     connect, disconnect, toggle, isConnected, stop,
@@ -131,7 +131,7 @@ function present(win) {
 /**
  * Starts a session to `host`, or brings its window forward if one is already open, and makes it
  * fullscreen once it connects.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function connect() {
     if (!obj.host) {
@@ -191,7 +191,7 @@ function connect() {
 /**
  * Ends the session to `host`. Quits Screen Sharing if no other session is open, and otherwise
  * just closes this session's window.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function disconnect() {
     stopWaiting()
@@ -226,7 +226,7 @@ function isConnected() {
 
 /**
  * Disconnects if a session to `host` is open (or connecting), and otherwise connects.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function toggle() {
     if (waitTimer || isConnected()) return disconnect()
@@ -235,7 +235,7 @@ function toggle() {
 
 /**
  * Stops waiting for a session to connect. It doesn't end the session.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function stop() {
     stopWaiting()

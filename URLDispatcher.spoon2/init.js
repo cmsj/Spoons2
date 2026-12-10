@@ -68,39 +68,39 @@ function dispatch(scheme, host, params, fullURL, senderPID) {
  *   link came from has its `handler` called with it.
  * @param {string} [options.defaultHandler] The bundle ID of the app that opens links nothing
  *   else matches. Without it, they go to the system default.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function configure(options) {
     urlPatterns = options.urlPatterns || []
     appPatterns = options.appPatterns || []
     defaultHandler = options.defaultHandler || null
-    return module.exports
+    return spoon
 }
 
 /**
  * Starts receiving links. Hammerspoon 2 must be the default web browser.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function start() {
-    if (started) return module.exports
+    if (started) return spoon
     hs.urlevent.httpCallback = (scheme, host, params, fullURL, senderPID) => {
         dispatch(scheme, host, params, fullURL, senderPID)
     }
     started = true
     console.log("[URLDispatcher] started")
-    return module.exports
+    return spoon
 }
 
 /**
  * Stops receiving links.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function stop() {
-    if (!started) return module.exports
+    if (!started) return spoon
     hs.urlevent.httpCallback = null
     started = false
     console.log("[URLDispatcher] stopped")
-    return module.exports
+    return spoon
 }
 
-module.exports = { configure, start, stop }
+const spoon = module.exports = { configure, start, stop }

@@ -1,6 +1,6 @@
 {
     "name": "ConfigReloader",
     "author": "Chris Jones",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Reloads your config when its files change."
 }

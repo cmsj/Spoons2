@@ -298,7 +298,7 @@ function fadeAway(mine) {
 
 /**
  * Removes the effect if it's showing.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function stop() {
     teardown()

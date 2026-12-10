@@ -55,7 +55,7 @@ const spoon = module.exports = {
  * Registers a listener for an event.
  * @param {string} event `"started"` or `"ended"`
  * @param {(active: boolean) => void} listener Called with the new state when the event happens
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function on(event, listener) {
     checkEvent(event)
@@ -67,8 +67,8 @@ function on(event, listener) {
 /**
  * Removes a listener added with `on()`. A listener added with `once()` can't be removed.
  * @param {string} event `"started"` or `"ended"`
- * @param {Function} listener The listener to remove
- * @returns {Object} The Spoon, so calls can be chained
+ * @param {(active: boolean) => void} listener The listener to remove
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function off(event, listener) {
     checkEvent(event)
@@ -80,7 +80,7 @@ function off(event, listener) {
  * Registers a listener that is called the next time an event happens, then removed.
  * @param {string} event `"started"` or `"ended"`
  * @param {(active: boolean) => void} listener Called with the new state when the event happens
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function once(event, listener) {
     if (typeof listener !== "function") throw new Error(`${LOG} listener must be a function`)
@@ -145,7 +145,7 @@ function reportError(message) {
 
 /**
  * Starts polling for Screen Sharing sessions, checking straight away. Does nothing if it's already started.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function start() {
     if (timer) return spoon
@@ -157,7 +157,7 @@ function start() {
 /**
  * Stops polling. Does nothing if it's already stopped. The next `start()` calls the listeners for
  * the current state again.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof spoon} The Spoon, so calls can be chained
  */
 function stop() {
     if (!timer) return spoon

@@ -14,20 +14,20 @@ Each example below uses `hs.spoons.use()` with `source: "cmsj/Spoons2"`, so it d
 
 | Spoon | Version | What it does |
 | --- | --- | --- |
-| [Caffeine](#caffeine) | 1.1.0 | A menubar toggle for preventing display sleep. |
-| [ConfigReloader](#configreloader) | 1.0.0 | Reloads your config when its files change. |
-| [FocusBorder](#focusborder) | 1.0.1 | Draws a coloured border around the currently focused window, using hs.windowfilter and hs.canvas. |
-| [MouseCircle](#mousecircle) | 2.0.0 | Animated effect that shows where the mouse pointer is. |
-| [OTP](#otp) | 1.0.0 | Copies TOTP/HOTP one-time codes to the pasteboard. |
-| [RoundedCorners](#roundedcorners) | 2.0.3 | Rounds the corners of every screen. |
-| [ScreenSharing](#screensharing) | 1.0.0 | Starts and stops a Screen Sharing session to another Mac. |
-| [ScreenSharingWatcher](#screensharingwatcher) | 1.0.0 | Calls your listeners when someone starts or stops sharing this Mac's screen. |
-| [Seal](#seal) | 1.2.0 | Alfred-like keyword launcher. |
-| [SpeakerUnbrick](#speakerunbrick) | 1.0.1 | Wakes up audio devices that go silent after sleep. |
-| [Statuslets](#statuslets) | 1.0.0 | Small coloured status dots beside the Dock, each coloured by a command or function you supply. |
-| [StreamDeckPlugin](#streamdeckplugin) | 1.1.1 | Drives keys and dials in the Elgato Stream Deck app. |
-| [TypeSafariURL](#typesafariurl) | 1.0.0 | Types the URL of Safari's frontmost document as keystrokes. |
-| [URLDispatcher](#urldispatcher) | 1.0.0 | Sends web links to different browsers by URL or app. |
+| [Caffeine](#caffeine) | 1.2.0 | A menubar toggle for preventing display sleep. |
+| [ConfigReloader](#configreloader) | 1.1.0 | Reloads your config when its files change. |
+| [FocusBorder](#focusborder) | 1.1.0 | Draws a coloured border around the currently focused window, using hs.windowfilter and hs.canvas. |
+| [MouseCircle](#mousecircle) | 2.1.0 | Animated effect that shows where the mouse pointer is. |
+| [OTP](#otp) | 1.1.0 | Copies TOTP/HOTP one-time codes to the pasteboard. |
+| [RoundedCorners](#roundedcorners) | 2.1.0 | Rounds the corners of every screen. |
+| [ScreenSharing](#screensharing) | 1.1.0 | Starts and stops a Screen Sharing session to another Mac. |
+| [ScreenSharingWatcher](#screensharingwatcher) | 1.1.0 | Calls your listeners when someone starts or stops sharing this Mac's screen. |
+| [Seal](#seal) | 1.3.0 | Alfred-like keyword launcher. |
+| [SpeakerUnbrick](#speakerunbrick) | 1.1.0 | Wakes up audio devices that go silent after sleep. |
+| [Statuslets](#statuslets) | 1.1.0 | Small coloured status dots beside the Dock, each coloured by a command or function you supply. |
+| [StreamDeckPlugin](#streamdeckplugin) | 1.2.0 | Drives keys and dials in the Elgato Stream Deck app. |
+| [TypeSafariURL](#typesafariurl) | 1.1.0 | Types the URL of Safari's frontmost document as keystrokes. |
+| [URLDispatcher](#urldispatcher) | 1.1.0 | Sends web links to different browsers by URL or app. |
 
 ### Caffeine
 

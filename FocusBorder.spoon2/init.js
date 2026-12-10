@@ -23,7 +23,7 @@ const obj = {
     /**
      * The border's colour: a hex string, such as `"#FF8800"`, or `{red, green, blue, alpha}`.
      * Call `refresh()` after changing it while running.
-     * @type {string|Object}
+     * @type {string|HSColor|HSCanvasColor}
      */
     color: { red: 0, green: 0.85, blue: 0.2, alpha: 1 },
 
@@ -98,7 +98,7 @@ function draw(winFrame) {
 
 /**
  * Starts drawing the border round the focused window. Does nothing if it's already running.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function start() {
     if (filter) return obj
@@ -118,7 +118,7 @@ function start() {
 
 /**
  * Stops drawing the border, and removes it.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function stop() {
     if (filter) {
@@ -134,7 +134,7 @@ function stop() {
 
 /**
  * Redraws the border, e.g. after changing `color`, `width` or `radius`.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof obj} The Spoon, so calls can be chained
  */
 function refresh() {
     update()

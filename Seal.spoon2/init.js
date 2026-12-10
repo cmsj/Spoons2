@@ -236,7 +236,7 @@ function toggle(prefix) {
 /**
  * Loads the plugins named in `plugins`, and starts their background work. Does nothing if Seal
  * is already running. `show()` and `toggle()` call it if it hasn't been called.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof seal} The Spoon, so calls can be chained
  */
 function start() {
     if (started) return seal
@@ -250,7 +250,7 @@ function start() {
 
 /**
  * Hides Seal, and stops the plugins' background work.
- * @returns {Object} The Spoon, so calls can be chained
+ * @returns {typeof seal} The Spoon, so calls can be chained
  */
 function stop() {
     if (!started) return seal
@@ -260,6 +260,35 @@ function stop() {
     console.log("[Seal] stopped")
     return seal
 }
+/**
+ * What Seal passes to a plugin's functions.
+ * @typedef {Object} SealContext
+ * @property {string} name The plugin's name
+ * @property {typeof seal} seal The Seal Spoon
+ * @property {Object<string, any>} settings The plugin's `defaults`, overridden by the user's settings
+ * @property {() => void} refresh Re-runs the query, e.g. when asynchronous results arrive
+ */
+
+/**
+ * A row a plugin shows: an `hs.chooser` choice, with any other fields passed back to `select()`.
+ * @typedef {HSChooserChoice & Record<string, any>} SealRow
+ */
+
+/**
+ * A Seal plugin's `module.exports`. See "Writing a plugin" above.
+ * @typedef {Object} SealPlugin
+ * @property {Object<string, any>} [defaults] Default values for the plugin's settings
+ * @property {(ctx: SealContext) => void} [start] Called by Seal's `start()`
+ * @property {(ctx: SealContext) => void} [stop] Called by Seal's `stop()`
+ * @property {(kw: string, rest: string, ctx: SealContext) => void} [queryChanged] Called when
+ *   the query changes, and when Seal is shown
+ * @property {(kw: string, rest: string, ctx: SealContext) => SealRow[]|null} [query] Rows for a
+ *   query this plugin handles, or `null` to pass
+ * @property {(query: string, ctx: SealContext) => SealRow[]|null} [bare] Rows to show when no
+ *   plugin's `query()` handled the query
+ * @property {(row: SealRow, ctx: SealContext) => void} select Called with one of this plugin's
+ *   rows when it's chosen
+ */
 
 const seal = module.exports = {
     start, stop, show, toggle,
@@ -282,7 +311,7 @@ const seal = module.exports = {
 
     /**
      * The loaded plugins' modules, keyed by name. Filled in by `start()`; don't change it.
-     * @type {Object}
+     * @type {Object<string, SealPlugin>}
      */
     loadedPlugins: {},
 
