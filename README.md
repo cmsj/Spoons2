@@ -21,6 +21,7 @@ Each example below uses `hs.spoons.use()` with `source: "cmsj/Spoons2"`, so it d
 | [OTP](#otp) | 1.0.0 | Copies TOTP/HOTP one-time codes to the pasteboard. |
 | [RoundedCorners](#roundedcorners) | 2.0.3 | Rounds the corners of every screen. |
 | [ScreenSharing](#screensharing) | 1.0.0 | Starts and stops a Screen Sharing session to another Mac. |
+| [ScreenSharingWatcher](#screensharingwatcher) | 1.0.0 | Calls your listeners when someone starts or stops sharing this Mac's screen. |
 | [Seal](#seal) | 1.2.0 | Alfred-like keyword launcher. |
 | [SpeakerUnbrick](#speakerunbrick) | 1.0.1 | Wakes up audio devices that go silent after sleep. |
 | [Statuslets](#statuslets) | 1.0.0 | Small coloured status dots beside the Dock, each coloured by a command or function you supply. |
@@ -175,6 +176,30 @@ hs.spoons.use("ScreenSharing", {
 ```
 
 [Documentation](https://cmsj.github.io/Spoons2/ScreenSharing.html) · [Source](ScreenSharing.spoon2)
+
+### ScreenSharingWatcher
+
+Watches for incoming macOS Screen Sharing sessions (someone viewing or controlling this Mac),
+and calls listeners registered with `on()` when a session starts and when it ends.
+
+It polls for the `ScreensharingAgent` process, which runs for incoming sessions (including
+view-only ones), not for the Screen Sharing app connecting to other Macs. If macOS keeps the
+agent alive briefly after a session ends, the `ended` listeners are called once it exits.
+Listeners are called only when the state changes, and the first check after `start()` counts
+as a change, so each listener for the current state is called once at startup.
+
+```js
+hs.spoons.use("ScreenSharingWatcher", {
+    source: "cmsj/Spoons2",
+    fn: (watcher) => {
+        watcher.on("started", () => console.log("Screen sharing started"))
+        watcher.on("ended", () => console.log("Screen sharing ended"))
+    },
+    start: true,
+})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/ScreenSharingWatcher.html) · [Source](ScreenSharingWatcher.spoon2)
 
 ### Seal
 

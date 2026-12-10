@@ -1,0 +1,6 @@
+{
+    "name": "ScreenSharingWatcher",
+    "author": "Chris Jones",
+    "version": "1.0.0",
+    "description": "Calls your listeners when someone starts or stops sharing this Mac's screen."
+}
