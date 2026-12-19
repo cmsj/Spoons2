@@ -14,6 +14,7 @@ Each example below uses `hs.spoons.use()` with `source: "cmsj/Spoons2"`, so it d
 
 | Spoon | Version | What it does |
 | --- | --- | --- |
+| [AppHotkeys](#apphotkeys) | 1.0.0 | Hotkeys that launch, focus or hide your favourite apps. |
 | [Caffeine](#caffeine) | 1.2.0 | A menubar toggle for preventing display sleep. |
 | [ConfigReloader](#configreloader) | 1.1.0 | Reloads your config when its files change. |
 | [FocusBorder](#focusborder) | 1.1.0 | Draws a coloured border around the currently focused window, using hs.windowfilter and hs.canvas. |
@@ -28,6 +29,29 @@ Each example below uses `hs.spoons.use()` with `source: "cmsj/Spoons2"`, so it d
 | [StreamDeckPlugin](#streamdeckplugin) | 1.2.0 | Drives keys and dials in the Elgato Stream Deck app. |
 | [TypeSafariURL](#typesafariurl) | 1.1.0 | Types the URL of Safari's frontmost document as keystrokes. |
 | [URLDispatcher](#urldispatcher) | 1.1.0 | Sends web links to different browsers by URL or app. |
+
+### AppHotkeys
+
+Gives each of your favourite apps a hotkey that toggles it: pressing it launches the app if it
+isn't running, brings it to the front if it is, or hides it if it's already at the front. All
+of the hotkeys share one set of `modifiers`, and `apps` says which key is for which app.
+
+```js
+hs.spoons.use("AppHotkeys", {
+    source: "cmsj/Spoons2",
+    config: {
+        modifiers: ["cmd", "alt", "ctrl"],
+        apps: {
+            "Safari": "s",
+            "Mail": "m",
+            "Visual Studio Code": "v",
+        },
+    },
+    start: true,
+})
+```
+
+[Documentation](https://cmsj.github.io/Spoons2/AppHotkeys.html) · [Source](AppHotkeys.spoon2)
 
 ### Caffeine
 
